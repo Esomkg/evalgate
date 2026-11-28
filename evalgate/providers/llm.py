@@ -36,14 +36,27 @@ class BedrockLLM:
         retries = Config(retries={"mode": "adaptive", "max_attempts": 10})
         self._client = boto3.client("bedrock-runtime", region_name=region, config=retries)
 
+    def _converse(self, system: str, user: str, throttle_waits: int = 4) -> dict:
+        from botocore.exceptions import ClientError
+
+        for attempt in range(throttle_waits + 1):
+            try:
+                return self._client.converse(
+                    modelId=self.model_id,
+                    system=[{"text": system}],
+                    messages=[{"role": "user", "content": [{"text": user}]}],
+                    inferenceConfig={"maxTokens": self.max_tokens, "temperature": self.temperature},
+                )
+            except ClientError as exc:
+                # botocore's own retries give up within seconds; per-minute quotas need a longer pause.
+                if exc.response["Error"]["Code"] != "ThrottlingException" or attempt == throttle_waits:
+                    raise
+                time.sleep(15 * (attempt + 1))
+        raise AssertionError("unreachable")
+
     def generate(self, system: str, user: str) -> LLMResponse:
         start = time.perf_counter()
-        resp = self._client.converse(
-            modelId=self.model_id,
-            system=[{"text": system}],
-            messages=[{"role": "user", "content": [{"text": user}]}],
-            inferenceConfig={"maxTokens": self.max_tokens, "temperature": self.temperature},
-        )
+        resp = self._converse(system, user)
         text = "".join(b.get("text", "") for b in resp["output"]["message"]["content"])
         usage = resp.get("usage", {})
         return LLMResponse(

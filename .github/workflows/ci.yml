@@ -10,6 +10,11 @@ permissions:
   id-token: write        # GitHub OIDC -> AWS
   pull-requests: write   # post eval report as a PR comment
 
+# Overlapping runs of the same PR share one Bedrock quota and throttle each other; keep only the newest.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 env:
   PYTHON_VERSION: "3.11"
   FASTEMBED_CACHE_PATH: ~/.cache/fastembed
