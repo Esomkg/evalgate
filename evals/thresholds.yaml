@@ -11,6 +11,7 @@ generation:
 ragas:                     # scored on a sample (--ragas-limit) by the judge model
   faithfulness: 0.75
   context_recall: 0.70
+ragas_max_error_rate: 0.1  # share of Ragas scores allowed to fail after retries
 # A PR also fails if any quality metric drops more than `tolerance` below evals/baseline.json.
 # Refresh the baseline deliberately with --update-baseline and commit it with the change that moved it.
 regression:

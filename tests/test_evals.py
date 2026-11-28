@@ -92,3 +92,10 @@ def test_check_regressions_section_tolerance():
     current = {"ragas": {"faithfulness": 0.78}, "generation": {"faithfulness": 0.88}}
     failures = check_regressions(current, baseline, 0.05, {"ragas": 0.10})
     assert [f.split(" ")[0] for f in failures] == ["generation.faithfulness"]
+
+
+def test_check_ragas_errors_fails_when_most_scores_are_missing():
+    from evalgate.evals import check_ragas_errors
+
+    assert check_ragas_errors({"scored": 20, "errors": 57}, 0.1)
+    assert not check_ragas_errors({"scored": 20, "errors": 2}, 0.1)
