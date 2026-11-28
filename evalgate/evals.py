@@ -93,7 +93,11 @@ def generation_metrics(pipeline: RAGPipeline, judge: LLM, items: list[GoldItem],
                 ),
             ).text
         )
-        refused = bool(verdict.get("refused")) or bool(REFUSAL_PATTERN.search(ans.answer))
+        if "refused" in verdict:
+            refused = bool(verdict["refused"])
+        else:
+            refused = bool(REFUSAL_PATTERN.search(ans.answer))
+        cited_ns = {int(n) for n in re.findall(r"\[(\d+)\]", ans.answer)}
         price = pricing.get(ans.model_id)
         cost = (ans.input_tokens * price["input"] + ans.output_tokens * price["output"]) / 1e6 if price else None
         rows.append(
@@ -103,7 +107,7 @@ def generation_metrics(pipeline: RAGPipeline, judge: LLM, items: list[GoldItem],
                 "refused": refused,
                 "faithfulness": float(verdict.get("faithfulness", 0)),
                 "correctness": float(verdict.get("correctness", 0)),
-                "cited": bool(re.search(r"\[\d+\]", ans.answer)),
+                "cited": bool(cited_ns) and cited_ns <= set(range(1, len(ans.sources) + 1)),
                 "latency_ms": ans.latency_ms,
                 "input_tokens": ans.input_tokens,
                 "output_tokens": ans.output_tokens,
