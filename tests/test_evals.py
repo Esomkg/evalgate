@@ -99,3 +99,4 @@ def test_check_ragas_errors_fails_when_most_scores_are_missing():
 
     assert check_ragas_errors({"scored": 20, "errors": 57}, 0.1)
     assert not check_ragas_errors({"scored": 20, "errors": 2}, 0.1)
+    assert check_ragas_errors({"scored": 20, "errors": 0, "undefined": 7}, 0.1)

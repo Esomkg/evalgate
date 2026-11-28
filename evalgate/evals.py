@@ -171,9 +171,10 @@ def check_regressions(
 def check_ragas_errors(ragas: dict, max_error_rate: float) -> list[str]:
     """Means over a handful of surviving scores are not trustworthy, so too many judge failures fail the run."""
     total = ragas["scored"] * 3
-    rate = ragas["errors"] / total if total else 1.0
+    missing = ragas["errors"] + ragas.get("undefined", 0)
+    rate = missing / total if total else 1.0
     if rate > max_error_rate:
-        return [f"ragas.errors = {ragas['errors']}/{total} scores failed (max error rate {max_error_rate})"]
+        return [f"ragas: {missing}/{total} scores failed or undefined (max error rate {max_error_rate})"]
     return []
 
 
