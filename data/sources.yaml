@@ -1,0 +1,13 @@
+# GOV.UK pages ingested into the knowledge base.
+# Content is published under the Open Government Licence v3.0.
+base_url: https://www.gov.uk
+pages:
+  - /private-renting
+  - /private-renting-evictions
+  - /tenancy-deposit-protection
+  - /assured-periodic-tenancies-tenants
+  - /prove-right-to-rent
+  - /guidance/renters-rights-act-overview-for-tenants
+  - /guidance/rent-repayment-orders-guidance-for-tenants
+  - /guidance/notices-of-possession-served-from-1-may-2026-a-guide-for-tenants-who-are-renting-from-a-private-landlord
+  - /guidance/fees-you-can-charge-as-part-of-a-tenancy

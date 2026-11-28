@@ -1,0 +1,4 @@
+github_repo  = "Esomkg/evalgate"
+# github_repo_with_ids = "Esomkg@186679751/evalgate@1475578396" # if OIDC sub claims include IDs
+allowed_cidrs = ["203.0.113.10/32"] # your public IP: curl ifconfig.me
+# desired_count = 0              # stop compute charges when not demoing

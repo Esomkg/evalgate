@@ -1,0 +1,10 @@
+# Quality gate: the eval run fails (non-zero exit) if any metric breaches its threshold.
+retrieval:
+  hit_rate_at_k: 0.85      # share of answerable questions with a gold source in the top-k
+  mrr: 0.65
+generation:
+  faithfulness: 0.85       # judge: answer is fully supported by retrieved passages
+  correctness: 0.75        # judge: answer agrees with the reference answer
+  citation_rate: 0.90      # answers containing at least one [n] citation
+  refusal_accuracy: 1.0    # out-of-scope questions correctly declined
+  p95_latency_ms: 8000
