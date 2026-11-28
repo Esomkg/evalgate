@@ -1,0 +1,4 @@
+-r requirements.txt
+ragas==0.4.4
+instructor==1.18.0
+litellm==1.111.0

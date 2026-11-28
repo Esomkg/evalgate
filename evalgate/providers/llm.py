@@ -27,11 +27,14 @@ class BedrockLLM:
 
     def __init__(self, model_id: str, region: str, max_tokens: int, temperature: float):
         import boto3
+        from botocore.config import Config
 
         self.model_id = model_id
         self.max_tokens = max_tokens
         self.temperature = temperature
-        self._client = boto3.client("bedrock-runtime", region_name=region)
+        # Adaptive retries back off on ThrottlingException; low default quotas make this essential for eval runs.
+        retries = Config(retries={"mode": "adaptive", "max_attempts": 10})
+        self._client = boto3.client("bedrock-runtime", region_name=region, config=retries)
 
     def generate(self, system: str, user: str) -> LLMResponse:
         start = time.perf_counter()

@@ -2,6 +2,8 @@
 
 python -m evalgate.evals --retrieval-only   # no LLM calls, runs anywhere
 python -m evalgate.evals                    # full run: generation + LLM-as-judge
+python -m evalgate.evals --ragas            # also score a sample with Ragas
+python -m evalgate.evals --update-baseline  # accept this run as the new baseline
 """
 
 import argparse
@@ -103,6 +105,9 @@ def generation_metrics(pipeline: RAGPipeline, judge: LLM, items: list[GoldItem],
         rows.append(
             {
                 "id": item.id,
+                "question": item.question,
+                "reference": item.reference,
+                "contexts": ans.contexts,
                 "expect_refusal": item.expect_refusal,
                 "refused": refused,
                 "faithfulness": float(verdict.get("faithfulness", 0)),
@@ -132,10 +137,41 @@ def generation_metrics(pipeline: RAGPipeline, judge: LLM, items: list[GoldItem],
     }
 
 
+SECTIONS = ("retrieval", "generation", "ragas")
+LOWER_IS_BETTER = ("p95_latency_ms", "avg_cost_usd")
+
+
+def summarize(results: dict) -> dict:
+    """Headline metrics only (no per-item rows), as stored in the baseline file."""
+    return {
+        section: {k: v for k, v in results[section].items() if isinstance(v, float)}
+        for section in SECTIONS
+        if section in results
+    }
+
+
+def check_regressions(
+    current: dict, baseline: dict, tolerance: float, section_tolerance: dict | None = None
+) -> list[str]:
+    """Fail when a quality metric drops more than the tolerance below the accepted baseline."""
+    failures = []
+    for section, metrics in current.items():
+        tol = (section_tolerance or {}).get(section, tolerance)
+        for metric, value in metrics.items():
+            base = baseline.get(section, {}).get(metric)
+            if base is None or metric in LOWER_IS_BETTER:
+                continue
+            if value < base - tol:
+                failures.append(
+                    f"{section}.{metric} = {value:.3f} regressed from baseline {base:.3f} (tolerance {tol})"
+                )
+    return failures
+
+
 def check_thresholds(results: dict, thresholds: dict) -> list[str]:
     failures = []
     for section, limits in thresholds.items():
-        if section not in results:
+        if section not in results or not isinstance(limits, dict):
             continue
         for metric, limit in limits.items():
             value = results[section][metric]
@@ -145,19 +181,26 @@ def check_thresholds(results: dict, thresholds: dict) -> list[str]:
     return failures
 
 
-def to_markdown(results: dict, failures: list[str]) -> str:
+def to_markdown(results: dict, failures: list[str], baseline: dict | None = None) -> str:
     lines = [f"## EvalGate report: {'FAILED' if failures else 'PASSED'}", ""]
     lines.append(
         f"Prompt `{results['config']['prompt']}` · model `{results['config']['model']}` · "
         f"embedder `{results['config']['embedder']}` · top_k {results['config']['top_k']}"
     )
-    lines += ["", "| Metric | Value |", "|---|---|"]
-    for section in ("retrieval", "generation"):
+    baseline = baseline or {}
+    lines += ["", "| Metric | Value | Baseline | Δ |", "|---|---|---|---|"]
+    for section in SECTIONS:
         for k, v in results.get(section, {}).items():
             if k in ("items", "k") or v is None:
                 continue
+            if not isinstance(v, float):
+                lines.append(f"| {section}.{k} | {v} | | |")
+                continue
             fmt = ".6f" if k.endswith("_usd") else ".4f"
-            lines.append(f"| {section}.{k} | {v:{fmt}} |" if isinstance(v, float) else f"| {section}.{k} | {v} |")
+            base = baseline.get(section, {}).get(k)
+            delta = f"{v - base:+{fmt}}" if base is not None else ""
+            base_s = f"{base:{fmt}}" if base is not None else "n/a"
+            lines.append(f"| {section}.{k} | {v:{fmt}} | {base_s} | {delta} |")
     if failures:
         lines += ["", "### Threshold breaches", *[f"- {f}" for f in failures]]
     return "\n".join(lines) + "\n"
@@ -169,6 +212,12 @@ def main() -> None:
     parser.add_argument("--golden", type=Path, default=EVALS_DIR / "golden.jsonl")
     parser.add_argument("--out", type=Path, default=EVALS_DIR / "reports")
     parser.add_argument("--limit", type=int, default=None, help="evaluate only the first N items")
+    parser.add_argument(
+        "--ragas", action="store_true", help="also score answers with Ragas (needs requirements-ragas.txt)"
+    )
+    parser.add_argument("--ragas-limit", type=int, default=20, help="answerable items scored by Ragas")
+    parser.add_argument("--baseline", type=Path, default=EVALS_DIR / "baseline.json")
+    parser.add_argument("--update-baseline", action="store_true", help="write this run's metrics as the new baseline")
     args = parser.parse_args()
 
     s = get_settings()
@@ -189,11 +238,26 @@ def main() -> None:
         judge = build_llm(s, provider=s.judge_provider, model_id=s.judge_model_id)
         pricing = yaml.safe_load((EVALS_DIR / "pricing.yaml").read_text()) or {}
         results["generation"] = generation_metrics(pipeline, judge, items, pricing)
+        if args.ragas:
+            from evalgate.ragas_metrics import ragas_metrics
 
-    failures = check_thresholds(results, yaml.safe_load((EVALS_DIR / "thresholds.yaml").read_text()))
+            results["ragas"] = ragas_metrics(
+                results["generation"]["items"], s.judge_model_id, s.aws_region, args.ragas_limit
+            )
+
+    thresholds = yaml.safe_load((EVALS_DIR / "thresholds.yaml").read_text())
+    baseline = json.loads(args.baseline.read_text()) if args.baseline.exists() else {}
+    failures = check_thresholds(results, thresholds)
+    if not args.update_baseline:
+        regression = thresholds.get("regression", {})
+        failures += check_regressions(
+            summarize(results), baseline, regression.get("tolerance", 0.05), regression.get("section_tolerance")
+        )
     args.out.mkdir(parents=True, exist_ok=True)
     (args.out / "latest.json").write_text(json.dumps(results, indent=2, ensure_ascii=False))
-    report = to_markdown(results, failures)
+    if args.update_baseline and not failures:
+        args.baseline.write_text(json.dumps(summarize(results), indent=2) + "\n")
+    report = to_markdown(results, failures, baseline)
     (args.out / "latest.md").write_text(report)
     print(report)
     sys.exit(1 if failures else 0)
