@@ -87,9 +87,9 @@ jobs:
           EVALGATE_AWS_REGION: ${{ vars.AWS_REGION || 'eu-north-1' }}
           EVALGATE_LLM_MODEL_ID: ${{ vars.LLM_MODEL_ID || 'eu.amazon.nova-micro-v1:0' }}
           EVALGATE_JUDGE_MODEL_ID: ${{ vars.JUDGE_MODEL_ID || 'eu.amazon.nova-lite-v1:0' }}
-      - if: always()
+      - if: always() && hashFiles('evals/reports/latest.md') != ''
         run: cat evals/reports/latest.md >> "$GITHUB_STEP_SUMMARY"
-      - if: always() && github.event_name == 'pull_request'
+      - if: always() && github.event_name == 'pull_request' && hashFiles('evals/reports/latest.md') != ''
         uses: marocchino/sticky-pull-request-comment@v2
         with:
           header: evalgate
