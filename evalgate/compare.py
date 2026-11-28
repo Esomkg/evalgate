@@ -3,7 +3,8 @@
     python -m evalgate.compare bedrock:eu.amazon.nova-micro-v1:0 ollama:qwen2.5:3b --limit 40
 
 A candidate is `provider:model_id`. `--limit N` keeps the first N answerable questions plus every
-refusal case, so safety is always measured. Writes evals/reports/compare.{md,json}.
+refusal case, so safety is always measured. Writes evals/reports/compare.{md,json} after every
+candidate; `--resume` keeps candidates already in compare.json instead of re-running them.
 """
 
 import argparse
@@ -74,6 +75,7 @@ def main() -> None:
     parser.add_argument("--golden", type=Path, default=EVALS_DIR / "golden.jsonl")
     parser.add_argument("--limit", type=int, default=None, help="first N answerable questions + all refusal cases")
     parser.add_argument("--out", type=Path, default=EVALS_DIR / "reports")
+    parser.add_argument("--resume", action="store_true", help="reuse candidates already in compare.json")
     args = parser.parse_args()
 
     s = get_settings()
@@ -84,25 +86,27 @@ def main() -> None:
     pricing = yaml.safe_load((EVALS_DIR / "pricing.yaml").read_text()) or {}
     gate = yaml.safe_load((EVALS_DIR / "thresholds.yaml").read_text())["generation"]
 
+    args.out.mkdir(parents=True, exist_ok=True)
+    out_json = args.out / "compare.json"
+    previous = json.loads(out_json.read_text()) if args.resume and out_json.exists() else {}
+    done = {r["candidate"]: r for r in previous.get("summary", [])}
     rows, details = [], {}
     for provider, model_id in args.candidates:
         name = f"{provider}:{model_id}"
-        pipeline = RAGPipeline(index, build_llm(s, provider, model_id), prompt, s.top_k)
-        gen = generation_metrics(pipeline, judge, items, pricing)
-        rows.append(summarize_candidate(name, gen, gate))
-        details[name] = gen["items"]
+        if name in done:
+            rows.append(done[name])
+            details[name] = previous["items"][name]
+        else:
+            pipeline = RAGPipeline(index, build_llm(s, provider, model_id), prompt, s.top_k)
+            gen = generation_metrics(pipeline, judge, items, pricing)
+            rows.append(summarize_candidate(name, gen, gate))
+            details[name] = gen["items"]
+        # Write after every candidate so a crash late in a long run keeps the finished ones.
+        report = to_markdown(rows, len(items), s.judge_model_id)
+        (args.out / "compare.md").write_text(report)
+        payload = {"prompt": f"{prompt.name}/{prompt.version}", "judge": s.judge_model_id, "summary": rows}
+        out_json.write_text(json.dumps({**payload, "items": details}, indent=2, ensure_ascii=False))
         print(f"{name}: done", flush=True)
-
-    args.out.mkdir(parents=True, exist_ok=True)
-    report = to_markdown(rows, len(items), s.judge_model_id)
-    (args.out / "compare.md").write_text(report)
-    payload = {
-        "prompt": f"{prompt.name}/{prompt.version}",
-        "judge": s.judge_model_id,
-        "summary": rows,
-        "items": details,
-    }
-    (args.out / "compare.json").write_text(json.dumps(payload, indent=2, ensure_ascii=False))
     print(report)
 
 

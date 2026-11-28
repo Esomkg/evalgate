@@ -71,7 +71,7 @@ class BedrockLLM:
 
 
 class OllamaLLM:
-    """Local development model served by Ollama."""
+    """Self-hosted model served by Ollama (local dev, or the EC2 instance in infra/terraform/self_hosted.tf)."""
 
     def __init__(self, model_id: str, url: str, max_tokens: int, temperature: float):
         self.model_id = model_id
@@ -80,7 +80,26 @@ class OllamaLLM:
         self.temperature = temperature
 
     def generate(self, system: str, user: str) -> LLMResponse:
-        start = time.perf_counter()
+        for attempt in range(3):
+            start = time.perf_counter()
+            try:
+                resp = self._chat(system, user)
+                break
+            except httpx.TransportError:
+                # A restarted model server drops in-flight requests; give it a moment to come back.
+                if attempt == 2:
+                    raise
+                time.sleep(10 * (attempt + 1))
+        data = resp.json()
+        return LLMResponse(
+            text=data["message"]["content"],
+            input_tokens=data.get("prompt_eval_count", 0),
+            output_tokens=data.get("eval_count", 0),
+            latency_ms=(time.perf_counter() - start) * 1000,
+            model_id=self.model_id,
+        )
+
+    def _chat(self, system: str, user: str) -> httpx.Response:
         resp = httpx.post(
             f"{self.url}/api/chat",
             json={
@@ -92,17 +111,10 @@ class OllamaLLM:
                     {"role": "user", "content": user},
                 ],
             },
-            timeout=120,
+            timeout=180,
         )
         resp.raise_for_status()
-        data = resp.json()
-        return LLMResponse(
-            text=data["message"]["content"],
-            input_tokens=data.get("prompt_eval_count", 0),
-            output_tokens=data.get("eval_count", 0),
-            latency_ms=(time.perf_counter() - start) * 1000,
-            model_id=self.model_id,
-        )
+        return resp
 
 
 class FakeLLM:

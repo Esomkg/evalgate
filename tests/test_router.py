@@ -70,3 +70,26 @@ def test_api_reports_route(fake_env, monkeypatch):
             for i in range(30)
         }
         assert seen == {"control", "candidate"}
+
+
+def test_ollama_retries_dropped_connection(monkeypatch):
+    import httpx
+
+    from evalgate.providers import llm as llm_mod
+
+    calls = []
+
+    def fake_post(url, json, timeout):
+        calls.append(url)
+        if len(calls) == 1:
+            raise httpx.RemoteProtocolError("Server disconnected")
+        return httpx.Response(
+            200,
+            json={"message": {"content": "ok [1]"}, "prompt_eval_count": 5, "eval_count": 2},
+            request=httpx.Request("POST", url),
+        )
+
+    monkeypatch.setattr(llm_mod.httpx, "post", fake_post)
+    monkeypatch.setattr(llm_mod.time, "sleep", lambda s: None)
+    resp = llm_mod.OllamaLLM("m", "http://x", 64, 0.0).generate("sys", "user")
+    assert (resp.text, resp.input_tokens, len(calls)) == ("ok [1]", 5, 2)

@@ -52,7 +52,8 @@ resource "aws_instance" "ollama" {
     dnf install -y zstd tar
     curl -fsSL https://ollama.com/install.sh | sh
     mkdir -p /etc/systemd/system/ollama.service.d
-    printf '[Service]\nEnvironment="OLLAMA_HOST=0.0.0.0:11434"\nEnvironment="OLLAMA_KEEP_ALIVE=-1"\n' \
+    # One resident model at a time: three 1.5-3B models together OOM an 8 GiB instance.
+    printf '[Service]\nEnvironment="OLLAMA_HOST=0.0.0.0:11434"\nEnvironment="OLLAMA_MAX_LOADED_MODELS=1"\n' \
       > /etc/systemd/system/ollama.service.d/override.conf
     systemctl daemon-reload
     systemctl restart ollama
