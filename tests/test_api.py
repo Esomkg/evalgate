@@ -21,3 +21,4 @@ def test_health_and_ask(fake_env):
 def test_ask_validates_input(fake_env):
     with TestClient(app) as client:
         assert client.post("/ask", json={"question": ""}).status_code == 422
+        assert client.post("/ask", json={"question": "        "}).status_code == 422

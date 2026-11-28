@@ -1,8 +1,9 @@
 import logging
 from contextlib import asynccontextmanager
+from typing import Annotated
 
 from fastapi import FastAPI, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, StringConstraints
 
 from evalgate import __version__
 from evalgate.config import get_settings
@@ -17,7 +18,7 @@ log = logging.getLogger("evalgate")
 
 
 class AskRequest(BaseModel):
-    question: str = Field(min_length=3, max_length=1000)
+    question: Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=1000)]
 
 
 class Source(BaseModel):
