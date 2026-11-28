@@ -67,11 +67,12 @@ Then in GitHub → Settings → Secrets and variables → Actions → **Variable
 
 | Variable | Value |
 |---|---|
-| `AWS_ROLE_ARN` | `github_ci_role_arn` output |
+| `AWS_EVAL_ROLE_ARN` | `github_eval_role_arn` output (Bedrock only; used by PR evals) |
+| `AWS_DEPLOY_ROLE_ARN` | `github_deploy_role_arn` output (ECR/ECS; only assumable from `main`) |
 | `AWS_REGION` | `eu-north-1` |
-| `LLM_MODEL_ID` (optional) | e.g. a Claude Haiku inference profile ID |
+| `LLM_MODEL_ID` (optional) | e.g. a Claude Haiku inference profile ID; used by both the eval gate and the deploy |
 
-The first image must exist before the ECS service can start: either push one manually to the `ecr_repository_url` output with tag `latest`, or merge to `main` and let the `deploy` job push it.
+The first image must exist before the ECS service can start: either merge to `main` and let the `deploy` job push it, or push one manually to the `ecr_repository_url` output with tag `latest` and then run `aws ecs update-service --cluster evalgate --service evalgate-api --force-new-deployment` (the deployment circuit breaker may have stopped retrying while the image was missing).
 
 **Cost control:** set `desired_count = 0` when not demoing, and `terraform destroy` when done.
 

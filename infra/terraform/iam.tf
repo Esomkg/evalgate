@@ -55,7 +55,8 @@ locals {
   github_oidc_arn = var.create_github_oidc_provider ? aws_iam_openid_connect_provider.github[0].arn : "arn:aws:iam::${data.aws_caller_identity.current.account_id}:oidc-provider/token.actions.githubusercontent.com"
 }
 
-data "aws_iam_policy_document" "github_assume" {
+# Evals run on pull requests, so this role can only call Bedrock.
+data "aws_iam_policy_document" "github_eval_assume" {
   statement {
     actions = ["sts:AssumeRoleWithWebIdentity"]
     principals {
@@ -75,17 +76,52 @@ data "aws_iam_policy_document" "github_assume" {
   }
 }
 
-resource "aws_iam_role" "github_ci" {
-  name               = "${var.project}-github-ci"
-  assume_role_policy = data.aws_iam_policy_document.github_assume.json
+resource "aws_iam_role" "github_eval" {
+  name               = "${var.project}-github-eval"
+  assume_role_policy = data.aws_iam_policy_document.github_eval_assume.json
 }
 
-data "aws_iam_policy_document" "github_ci" {
+data "aws_iam_policy_document" "github_eval" {
   statement {
     sid       = "BedrockEvals"
     actions   = ["bedrock:InvokeModel", "bedrock:Converse"]
     resources = local.bedrock_resources
   }
+}
+
+resource "aws_iam_role_policy" "github_eval" {
+  name   = "eval"
+  role   = aws_iam_role.github_eval.id
+  policy = data.aws_iam_policy_document.github_eval.json
+}
+
+# Deploys are only allowed from the main branch.
+data "aws_iam_policy_document" "github_deploy_assume" {
+  statement {
+    actions = ["sts:AssumeRoleWithWebIdentity"]
+    principals {
+      type        = "Federated"
+      identifiers = [local.github_oidc_arn]
+    }
+    condition {
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:aud"
+      values   = ["sts.amazonaws.com"]
+    }
+    condition {
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:sub"
+      values   = ["repo:${var.github_repo}:ref:refs/heads/main"]
+    }
+  }
+}
+
+resource "aws_iam_role" "github_deploy" {
+  name               = "${var.project}-github-deploy"
+  assume_role_policy = data.aws_iam_policy_document.github_deploy_assume.json
+}
+
+data "aws_iam_policy_document" "github_deploy" {
   statement {
     sid       = "EcrAuth"
     actions   = ["ecr:GetAuthorizationToken"]
@@ -111,8 +147,8 @@ data "aws_iam_policy_document" "github_ci" {
   }
 }
 
-resource "aws_iam_role_policy" "github_ci" {
-  name   = "ci"
-  role   = aws_iam_role.github_ci.id
-  policy = data.aws_iam_policy_document.github_ci.json
+resource "aws_iam_role_policy" "github_deploy" {
+  name   = "deploy"
+  role   = aws_iam_role.github_deploy.id
+  policy = data.aws_iam_policy_document.github_deploy.json
 }

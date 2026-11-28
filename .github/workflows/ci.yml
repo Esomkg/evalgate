@@ -61,11 +61,11 @@ jobs:
         run: cat evals/reports/latest.md >> "$GITHUB_STEP_SUMMARY"
 
   # Quality gate, part 2: generation + LLM-as-judge on Bedrock.
-  # Runs once the AWS_ROLE_ARN repository variable is set (output of `terraform apply`).
+  # Runs once the AWS_EVAL_ROLE_ARN repository variable is set (output of `terraform apply`).
   eval-llm:
     runs-on: ubuntu-latest
     needs: eval-retrieval
-    if: vars.AWS_ROLE_ARN != ''
+    if: vars.AWS_EVAL_ROLE_ARN != ''
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -78,7 +78,7 @@ jobs:
           key: fastembed-bge-small-en-v1.5
       - uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          role-to-assume: ${{ vars.AWS_EVAL_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION || 'eu-north-1' }}
       - run: pip install -r requirements.txt
       - id: eval
@@ -103,18 +103,29 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     needs: [eval-llm, terraform]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.AWS_ROLE_ARN != ''
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.AWS_DEPLOY_ROLE_ARN != ''
+    concurrency:
+      group: deploy-${{ github.ref }}
+      cancel-in-progress: false
     env:
       AWS_REGION: ${{ vars.AWS_REGION || 'eu-north-1' }}
     steps:
       - uses: actions/checkout@v4
-      - uses: aws-actions/configure-aws-credentials@v4
+      - name: Skip if a newer commit is on main
+        id: latest
+        run: |
+          head=$(git ls-remote origin refs/heads/main | cut -f1)
+          if [ "$head" = "${{ github.sha }}" ]; then echo "ok=true" >> "$GITHUB_OUTPUT"; else echo "main is at $head; skipping"; fi
+      - if: steps.latest.outputs.ok == 'true'
+        uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
-      - id: ecr
+      - if: steps.latest.outputs.ok == 'true'
+        id: ecr
         uses: aws-actions/amazon-ecr-login@v2
       - name: Build and push image
+        if: steps.latest.outputs.ok == 'true'
         id: image
         run: |
           IMAGE="${{ steps.ecr.outputs.registry }}/evalgate:${{ github.sha }}"
@@ -122,15 +133,21 @@ jobs:
           docker push "$IMAGE"
           echo "image=$IMAGE" >> "$GITHUB_OUTPUT"
       - name: Render task definition
+        if: steps.latest.outputs.ok == 'true'
         id: taskdef
         run: aws ecs describe-task-definition --task-definition evalgate --query taskDefinition > taskdef.json
-      - uses: aws-actions/amazon-ecs-render-task-definition@v1
+      - if: steps.latest.outputs.ok == 'true'
+        uses: aws-actions/amazon-ecs-render-task-definition@v1
         id: render
         with:
           task-definition: taskdef.json
           container-name: api
           image: ${{ steps.image.outputs.image }}
-      - uses: aws-actions/amazon-ecs-deploy-task-definition@v2
+          # Deploy exactly the models the eval gate tested.
+          environment-variables: |
+            EVALGATE_LLM_MODEL_ID=${{ vars.LLM_MODEL_ID || 'eu.amazon.nova-micro-v1:0' }}
+      - if: steps.latest.outputs.ok == 'true'
+        uses: aws-actions/amazon-ecs-deploy-task-definition@v2
         with:
           task-definition: ${{ steps.render.outputs.task-definition }}
           cluster: evalgate

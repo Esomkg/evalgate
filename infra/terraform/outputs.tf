@@ -2,9 +2,14 @@ output "ecr_repository_url" {
   value = aws_ecr_repository.api.repository_url
 }
 
-output "github_ci_role_arn" {
-  description = "Set as the AWS_ROLE_ARN repository variable in GitHub"
-  value       = aws_iam_role.github_ci.arn
+output "github_eval_role_arn" {
+  description = "Set as the AWS_EVAL_ROLE_ARN repository variable in GitHub (Bedrock only, any branch)"
+  value       = aws_iam_role.github_eval.arn
+}
+
+output "github_deploy_role_arn" {
+  description = "Set as the AWS_DEPLOY_ROLE_ARN repository variable in GitHub (ECR/ECS, main branch only)"
+  value       = aws_iam_role.github_deploy.arn
 }
 
 output "ecs_cluster" {
