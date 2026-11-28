@@ -7,7 +7,7 @@ def test_prompt_renders_context_and_question():
     prompt = load_prompt(ROOT / "prompts", "answer", "v1")
     text = prompt.render(context="[1] passage", question="Q?")
     assert "[1] passage" in text and "Q?" in text
-    assert "v1" in list_versions(ROOT / "prompts", "answer")
+    assert {"v1", "v2"} <= set(list_versions(ROOT / "prompts", "answer"))
 
 
 def test_sections_split_on_headings():

@@ -7,7 +7,7 @@ def test_health_and_ask(fake_env):
     with TestClient(app) as client:
         health = client.get("/health").json()
         assert health["status"] == "ok"
-        assert health["prompt_version"] == "answer/v1"
+        assert health["prompt_version"] == "answer/v2"
         assert health["chunks"] == 3
 
         resp = client.post("/ask", json={"question": "How long does my landlord have to answer about a pet?"})

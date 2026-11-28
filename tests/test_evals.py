@@ -61,3 +61,42 @@ def test_judge_refusal_verdict_wins_over_keywords():
 def test_citation_must_reference_retrieved_passage():
     assert _row("Yes [2].")["a"]["cited"] is True
     assert _row("Yes [9].")["a"]["cited"] is False
+
+
+def test_check_regressions_flags_drops_beyond_tolerance():
+    from evalgate.evals import check_regressions
+
+    baseline = {"generation": {"faithfulness": 0.95, "p95_latency_ms": 900.0}, "retrieval": {"mrr": 0.85}}
+    current = {"generation": {"faithfulness": 0.88, "p95_latency_ms": 5000.0}, "retrieval": {"mrr": 0.83}}
+    failures = check_regressions(current, baseline, tolerance=0.05)
+    assert len(failures) == 1 and failures[0].startswith("generation.faithfulness")
+
+
+def test_summarize_and_markdown_show_baseline_delta():
+    from evalgate.evals import summarize, to_markdown
+
+    results = {
+        "config": {"prompt": "answer/v1", "model": "m", "embedder": "e", "top_k": 4},
+        "retrieval": {"hit_rate_at_k": 0.9, "mrr": 0.8, "k": 4, "items": []},
+    }
+    assert summarize(results) == {"retrieval": {"hit_rate_at_k": 0.9, "mrr": 0.8}}
+    md = to_markdown(results, [], {"retrieval": {"mrr": 0.7}})
+    assert "| retrieval.mrr | 0.8000 | 0.7000 | +0.1000 |" in md
+    assert "| retrieval.hit_rate_at_k | 0.9000 | n/a |  |" in md
+
+
+def test_check_regressions_section_tolerance():
+    from evalgate.evals import check_regressions
+
+    baseline = {"ragas": {"faithfulness": 0.85}, "generation": {"faithfulness": 0.95}}
+    current = {"ragas": {"faithfulness": 0.78}, "generation": {"faithfulness": 0.88}}
+    failures = check_regressions(current, baseline, 0.05, {"ragas": 0.10})
+    assert [f.split(" ")[0] for f in failures] == ["generation.faithfulness"]
+
+
+def test_check_ragas_errors_fails_when_most_scores_are_missing():
+    from evalgate.evals import check_ragas_errors
+
+    assert check_ragas_errors({"scored": 20, "errors": 57}, 0.1)
+    assert not check_ragas_errors({"scored": 20, "errors": 2}, 0.1)
+    assert check_ragas_errors({"scored": 20, "errors": 0, "undefined": 7}, 0.1)

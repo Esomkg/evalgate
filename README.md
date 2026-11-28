@@ -2,7 +2,7 @@
 
 **An evaluation-gated LLMOps platform on AWS.** A RAG assistant answers questions about renting privately in England using GOV.UK guidance — but the point of the project is the operational system around it: **no prompt, model or retriever change ships unless it passes an automated evaluation suite.**
 
-> Milestone 1 of 6: RAG on Amazon Bedrock, FastAPI gateway, prompt registry, retrieval + LLM-as-judge eval gate in CI, ECS Fargate deployment with Terraform.
+> Milestones 1–2 of 6: RAG on Amazon Bedrock, FastAPI gateway, prompt registry, ECS Fargate deployment with Terraform, and a CI eval gate with a 110-question golden set, LLM-as-judge + Ragas metrics and baseline regression checks.
 
 ## Architecture (milestone 1)
 
@@ -23,7 +23,7 @@ PR ──► GitHub Actions: lint · tests · terraform validate · retrieval ev
 | Vector store | NumPy index persisted to disk | Zero cost for ~350 chunks; replaced by pgvector in a later milestone |
 | API | FastAPI + Pydantic | Async, typed, auto OpenAPI docs |
 | Prompt registry | Versioned YAML in `prompts/` | Prompts are reviewed, versioned and evaluated like code |
-| Evals | Custom retrieval metrics + LLM-as-judge (Ragas/DeepEval in milestone 2) | Hit rate, MRR, faithfulness, correctness, citation rate, refusal accuracy, latency, cost |
+| Evals | Custom retrieval metrics + LLM-as-judge + Ragas (faithfulness, context recall/precision) on Bedrock | Hit rate, MRR, faithfulness, correctness, citation rate, refusal accuracy, latency, cost |
 | Infra | Terraform: ECR, ECS Fargate, IAM, CloudWatch, GitHub OIDC | Reproducible, destroyable, no long-lived AWS keys in CI |
 
 ## Quick start (local)
@@ -49,10 +49,14 @@ Bedrock needs AWS credentials (`aws configure sso`) and model access in your reg
 ```bash
 python -m evalgate.evals --retrieval-only   # free, no LLM calls
 python -m evalgate.evals                    # + generation and LLM-as-judge on Bedrock
+pip install -r requirements-ragas.txt
+python -m evalgate.evals --ragas            # + Ragas on a 20-question sample (--ragas-limit)
+python -m evalgate.evals --ragas --update-baseline  # accept this run as the new baseline
 ```
 
-- Golden set: `evals/golden.jsonl` (28 answerable questions with gold GOV.UK sources + 2 out-of-scope questions that must be refused).
-- Thresholds: `evals/thresholds.yaml`. Any breach exits non-zero and fails CI.
+- Golden set: `evals/golden.jsonl`: 98 answerable questions with gold GOV.UK sources plus 12 out-of-scope or prompt-injection questions that must be refused. 70 questions were drafted with `python -m evalgate.synth` (Nova Lite writes a question from a sampled chunk) and then reviewed by hand; 20 drafts were rejected for being written from the landlord's side, vague, duplicated or wrong.
+- Baseline: `evals/baseline.json` holds the headline metrics of the last accepted run. CI fails if any quality metric drops more than `regression.tolerance` (0.05; 0.10 for the noisier 20-question Ragas sample) below it, even if it still clears the absolute threshold. The report shows a baseline and Δ column for each metric.
+- Thresholds: `evals/thresholds.yaml`. Any breach or regression exits non-zero and fails CI.
 - Reports: `evals/reports/latest.{md,json}`; posted as a sticky PR comment in CI.
 
 ## Deploy to AWS
@@ -84,7 +88,7 @@ The first image must exist before the ECS service can start: either merge to `ma
 ## Roadmap
 
 1. ✅ Foundation: RAG on Bedrock, FastAPI on ECS, Terraform, CI
-2. Eval gate v2: Ragas + DeepEval, larger golden set, baseline comparison against `main`
+2. ✅ Eval gate v2: 110-question golden set, Ragas metrics, baseline regression checks
 3. Observability: Langfuse tracing, cost/latency dashboards, CloudWatch alarms
 4. Multi-model routing: self-hosted vLLM vs Bedrock, quality-vs-cost A/B
 5. Safety & progressive delivery: Bedrock Guardrails, red-team tests, ALB canary + auto-rollback

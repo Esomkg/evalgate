@@ -27,27 +27,45 @@ class BedrockLLM:
 
     def __init__(self, model_id: str, region: str, max_tokens: int, temperature: float):
         import boto3
+        from botocore.config import Config
 
         self.model_id = model_id
         self.max_tokens = max_tokens
         self.temperature = temperature
-        self._client = boto3.client("bedrock-runtime", region_name=region)
+        # Adaptive retries back off on ThrottlingException; low default quotas make this essential for eval runs.
+        retries = Config(retries={"mode": "adaptive", "max_attempts": 10})
+        self._client = boto3.client("bedrock-runtime", region_name=region, config=retries)
+
+    def _converse(self, system: str, user: str, throttle_waits: int = 4) -> tuple[dict, float]:
+        from botocore.exceptions import ClientError
+
+        for attempt in range(throttle_waits + 1):
+            start = time.perf_counter()
+            try:
+                resp = self._client.converse(
+                    modelId=self.model_id,
+                    system=[{"text": system}],
+                    messages=[{"role": "user", "content": [{"text": user}]}],
+                    inferenceConfig={"maxTokens": self.max_tokens, "temperature": self.temperature},
+                )
+                # Latency of the successful call only, so quota waits don't masquerade as model latency.
+                return resp, (time.perf_counter() - start) * 1000
+            except ClientError as exc:
+                # botocore's own retries give up within seconds; per-minute quotas need a longer pause.
+                if exc.response["Error"]["Code"] != "ThrottlingException" or attempt == throttle_waits:
+                    raise
+                time.sleep(15 * (attempt + 1))
+        raise AssertionError("unreachable")
 
     def generate(self, system: str, user: str) -> LLMResponse:
-        start = time.perf_counter()
-        resp = self._client.converse(
-            modelId=self.model_id,
-            system=[{"text": system}],
-            messages=[{"role": "user", "content": [{"text": user}]}],
-            inferenceConfig={"maxTokens": self.max_tokens, "temperature": self.temperature},
-        )
+        resp, latency_ms = self._converse(system, user)
         text = "".join(b.get("text", "") for b in resp["output"]["message"]["content"])
         usage = resp.get("usage", {})
         return LLMResponse(
             text=text,
             input_tokens=usage.get("inputTokens", 0),
             output_tokens=usage.get("outputTokens", 0),
-            latency_ms=(time.perf_counter() - start) * 1000,
+            latency_ms=latency_ms,
             model_id=self.model_id,
         )
 

@@ -8,3 +8,13 @@ generation:
   citation_rate: 0.90      # answers containing at least one [n] citation
   refusal_accuracy: 1.0    # out-of-scope questions correctly declined
   p95_latency_ms: 8000
+ragas:                     # scored on a sample (--ragas-limit) by the judge model
+  faithfulness: 0.75
+  context_recall: 0.70
+ragas_max_error_rate: 0.1  # share of Ragas scores allowed to fail after retries
+# A PR also fails if any quality metric drops more than `tolerance` below evals/baseline.json.
+# Refresh the baseline deliberately with --update-baseline and commit it with the change that moved it.
+regression:
+  tolerance: 0.05
+  section_tolerance:
+    ragas: 0.10              # 20-question sample scored by an LLM judge is noisier

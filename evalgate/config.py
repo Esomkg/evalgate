@@ -26,7 +26,7 @@ class Settings(BaseSettings):
     judge_model_id: str = "eu.amazon.nova-lite-v1:0"
 
     prompt_name: str = "answer"
-    prompt_version: str = "v1"
+    prompt_version: str = "v2"
     top_k: int = 4
 
     corpus_path: Path = ROOT / "data" / "corpus.jsonl"

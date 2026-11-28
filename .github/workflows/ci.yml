@@ -10,6 +10,11 @@ permissions:
   id-token: write        # GitHub OIDC -> AWS
   pull-requests: write   # post eval report as a PR comment
 
+# Overlapping runs of the same PR share one Bedrock quota and throttle each other; keep only the newest.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 env:
   PYTHON_VERSION: "3.11"
   FASTEMBED_CACHE_PATH: ~/.cache/fastembed
@@ -80,9 +85,9 @@ jobs:
         with:
           role-to-assume: ${{ vars.AWS_EVAL_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION || 'eu-north-1' }}
-      - run: pip install -r requirements.txt
+      - run: pip install -r requirements-ragas.txt
       - id: eval
-        run: python -m evalgate.evals
+        run: python -m evalgate.evals --ragas
         env:
           EVALGATE_AWS_REGION: ${{ vars.AWS_REGION || 'eu-north-1' }}
           EVALGATE_LLM_MODEL_ID: ${{ vars.LLM_MODEL_ID || 'eu.amazon.nova-micro-v1:0' }}
