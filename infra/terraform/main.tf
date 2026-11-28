@@ -52,7 +52,7 @@ resource "aws_security_group" "api" {
     from_port   = 8000
     to_port     = 8000
     protocol    = "tcp"
-    cidr_blocks = [var.allowed_cidr]
+    cidr_blocks = var.allowed_cidrs
   }
 
   egress {

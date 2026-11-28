@@ -30,9 +30,9 @@ variable "desired_count" {
   default     = 1
 }
 
-variable "allowed_cidr" {
-  description = "CIDR allowed to reach the API on port 8000 (your IP /32). An ALB replaces this in a later milestone."
-  type        = string
+variable "allowed_cidrs" {
+  description = "CIDRs allowed to reach the API on port 8000 (your IP /32). An ALB replaces this in a later milestone."
+  type        = list(string)
 }
 
 variable "llm_model_id" {
