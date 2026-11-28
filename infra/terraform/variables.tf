@@ -69,7 +69,7 @@ variable "self_hosted_models" {
 }
 
 variable "self_hosted_weight" {
-  description = "Share of /ask traffic routed to the self-hosted model (0 = comparison only, no live traffic)"
+  description = "Share of /ask traffic routed to the self-hosted model (0 = comparison only). Takes effect on the next deploy or update-service --force-new-deployment"
   type        = number
   default     = 0
 
