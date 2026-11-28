@@ -1,0 +1,3 @@
+github_repo  = "Esomkg/evalgate"
+allowed_cidr = "203.0.113.10/32" # your public IP: curl ifconfig.me
+# desired_count = 0              # stop compute charges when not demoing

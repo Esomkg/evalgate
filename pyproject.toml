@@ -1,0 +1,19 @@
+[project]
+name = "evalgate"
+version = "0.1.0"
+description = "Evaluation-gated LLMOps platform on AWS"
+requires-python = ">=3.10"
+
+[tool.setuptools]
+packages = ["evalgate", "evalgate.providers"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
