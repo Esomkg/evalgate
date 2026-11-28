@@ -2,7 +2,7 @@
 
 **An evaluation-gated LLMOps platform on AWS.** A RAG assistant answers questions about renting privately in England using GOV.UK guidance — but the point of the project is the operational system around it: **no prompt, model or retriever change ships unless it passes an automated evaluation suite.**
 
-> Milestones 1–2 of 6: RAG on Amazon Bedrock, FastAPI gateway, prompt registry, ECS Fargate deployment with Terraform, and a CI eval gate with a 110-question golden set, LLM-as-judge + Ragas metrics and baseline regression checks.
+> Milestones 1, 2 and 4 of 6: RAG on Amazon Bedrock, FastAPI gateway, prompt registry, ECS Fargate deployment with Terraform, a CI eval gate with a 110-question golden set, LLM-as-judge + Ragas metrics and baseline regression checks, and a self-hosted vs Bedrock quality/cost A/B with weighted routing.
 
 ## Architecture (milestone 1)
 
@@ -59,6 +59,20 @@ python -m evalgate.evals --ragas --update-baseline  # accept this run as the new
 - Thresholds: `evals/thresholds.yaml`. Any breach or regression exits non-zero and fails CI.
 - Reports: `evals/reports/latest.{md,json}`; posted as a sticky PR comment in CI.
 
+## Model A/B: self-hosted vs Bedrock
+
+```bash
+python -m evalgate.compare bedrock:eu.amazon.nova-micro-v1:0 ollama:qwen2.5:3b --limit 30
+```
+
+Each candidate answers the same questions with the same retriever, prompt and judge, and is checked against the same generation thresholds as the CI gate. `--limit N` keeps the first N answerable questions plus all refusal cases. Results go to `evals/reports/compare.{md,json}`. The `compare-models` workflow runs it on demand in GitHub Actions.
+
+Cost per request (`evals/pricing.yaml`) is Bedrock's per-token price for Bedrock models. For self-hosted models it is the instance time the request used: latency × hourly price, a lower bound that assumes a fully busy instance.
+
+**Self-hosted model on AWS:** `terraform apply -var self_hosted_enabled=true` starts an Ollama EC2 instance and prints `ollama_public_url`. The instance is reachable only from `allowed_cidrs` and the API tasks. Point the comparison at it with `EVALGATE_OLLAMA_URL=<url>`. The Free plan has no GPU quota and only allows free-tier instance types, so the instance is an `m7i-flex.large` (2 vCPU, 8 GiB, about $0.10/h) running 1.5–3B models on CPU. Apply with `self_hosted_enabled=false` to remove it.
+
+**Routing:** `EVALGATE_ROUTES` (JSON, see `.env.example`) splits `/ask` traffic by weight. Sending the `X-EvalGate-User` header keeps a caller on the same variant. If a non-primary route errors, the request falls back to the primary route. Responses include `route` and `fallback`. Setting `-var self_hosted_weight=0.1` makes Terraform send 10% of ECS traffic to the self-hosted model, with Bedrock as the fallback.
+
 ## Deploy to AWS
 
 ```bash
@@ -90,7 +104,7 @@ The first image must exist before the ECS service can start: either merge to `ma
 1. ✅ Foundation: RAG on Bedrock, FastAPI on ECS, Terraform, CI
 2. ✅ Eval gate v2: 110-question golden set, Ragas metrics, baseline regression checks
 3. Observability: Langfuse tracing, cost/latency dashboards, CloudWatch alarms
-4. Multi-model routing: self-hosted vLLM vs Bedrock, quality-vs-cost A/B
+4. ✅ Multi-model routing: self-hosted (Ollama on EC2) vs Bedrock, quality-vs-cost A/B, weighted routing with fallback
 5. Safety & progressive delivery: Bedrock Guardrails, red-team tests, ALB canary + auto-rollback
 6. Feedback loop: online LLM-as-judge, user feedback, Step Functions dataset refresh
 

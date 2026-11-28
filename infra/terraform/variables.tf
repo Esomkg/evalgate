@@ -50,3 +50,31 @@ variable "judge_model_id" {
   type    = string
   default = "eu.amazon.nova-lite-v1:0"
 }
+
+variable "self_hosted_enabled" {
+  description = "Run an Ollama instance for the self-hosted vs Bedrock A/B (~$0.10/h for m7i-flex.large while on)"
+  type        = bool
+  default     = false
+}
+
+variable "self_hosted_instance_type" {
+  type    = string
+  default = "m7i-flex.large"
+}
+
+variable "self_hosted_models" {
+  description = "Ollama models to pull; the first one serves the self-hosted API route"
+  type        = list(string)
+  default     = ["qwen2.5:3b"]
+}
+
+variable "self_hosted_weight" {
+  description = "Share of /ask traffic routed to the self-hosted model (0 = comparison only, no live traffic)"
+  type        = number
+  default     = 0
+
+  validation {
+    condition     = var.self_hosted_weight >= 0 && var.self_hosted_weight <= 1
+    error_message = "self_hosted_weight must be between 0 and 1."
+  }
+}

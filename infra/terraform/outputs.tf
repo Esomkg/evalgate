@@ -23,3 +23,8 @@ output "ecs_service" {
 output "log_group" {
   value = aws_cloudwatch_log_group.api.name
 }
+
+output "ollama_public_url" {
+  description = "For `EVALGATE_OLLAMA_URL=... python -m evalgate.compare` from an allowed IP"
+  value       = var.self_hosted_enabled ? "http://${aws_instance.ollama[0].public_ip}:11434" : null
+}

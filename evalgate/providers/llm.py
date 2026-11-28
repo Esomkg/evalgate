@@ -73,9 +73,10 @@ class BedrockLLM:
 class OllamaLLM:
     """Local development model served by Ollama."""
 
-    def __init__(self, model_id: str, url: str, temperature: float):
+    def __init__(self, model_id: str, url: str, max_tokens: int, temperature: float):
         self.model_id = model_id
         self.url = url.rstrip("/")
+        self.max_tokens = max_tokens
         self.temperature = temperature
 
     def generate(self, system: str, user: str) -> LLMResponse:
@@ -85,7 +86,7 @@ class OllamaLLM:
             json={
                 "model": self.model_id,
                 "stream": False,
-                "options": {"temperature": self.temperature},
+                "options": {"temperature": self.temperature, "num_predict": self.max_tokens},
                 "messages": [
                     {"role": "system", "content": system},
                     {"role": "user", "content": user},
@@ -122,7 +123,7 @@ def build_llm(settings: Settings, provider: str | None = None, model_id: str | N
     if provider == "bedrock":
         return BedrockLLM(model_id, settings.aws_region, settings.llm_max_tokens, settings.llm_temperature)
     if provider == "ollama":
-        return OllamaLLM(model_id, settings.ollama_url, settings.llm_temperature)
+        return OllamaLLM(model_id, settings.ollama_url, settings.llm_max_tokens, settings.llm_temperature)
     if provider == "fake":
         return FakeLLM()
     raise ValueError(f"unknown llm provider: {provider}")

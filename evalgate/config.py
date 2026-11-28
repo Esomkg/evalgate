@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     llm_max_tokens: int = 512
     llm_temperature: float = 0.0
     ollama_url: str = "http://localhost:11434"
+    routes: str = ""  # JSON A/B routes, see evalgate/router.py; empty = llm_provider/llm_model_id only
 
     embedding_provider: str = "local"  # local | bedrock | fake
     embedding_model_id: str = "BAAI/bge-small-en-v1.5"

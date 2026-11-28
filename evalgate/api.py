@@ -2,7 +2,7 @@ import logging
 from contextlib import asynccontextmanager
 from typing import Annotated
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Header, Request
 from pydantic import BaseModel, StringConstraints
 
 from evalgate import __version__
@@ -10,8 +10,7 @@ from evalgate.config import get_settings
 from evalgate.index import VectorIndex
 from evalgate.prompts import load_prompt
 from evalgate.providers.embeddings import build_embedder
-from evalgate.providers.llm import build_llm
-from evalgate.rag import RAGPipeline
+from evalgate.router import Router
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 log = logging.getLogger("evalgate")
@@ -37,19 +36,22 @@ class AskResponse(BaseModel):
     input_tokens: int
     output_tokens: int
     latency_ms: float
+    route: str
+    fallback: bool
 
 
-def build_pipeline() -> RAGPipeline:
+def build_router() -> Router:
     s = get_settings()
     index = VectorIndex.load_or_build(s.corpus_path, s.index_dir, build_embedder(s))
     prompt = load_prompt(s.prompts_dir, s.prompt_name, s.prompt_version)
-    return RAGPipeline(index, build_llm(s), prompt, s.top_k)
+    return Router.build(s, index, prompt)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    app.state.pipeline = build_pipeline()
-    log.info("pipeline ready: %d chunks", len(app.state.pipeline.index.chunks))
+    app.state.router = build_router()
+    p = app.state.router.pipelines[app.state.router.primary.name]
+    log.info("pipeline ready: %d chunks, routes=%s", len(p.index.chunks), [r.name for r in app.state.router.routes])
     yield
 
 
@@ -58,7 +60,8 @@ app = FastAPI(title="EvalGate", version=__version__, lifespan=lifespan)
 
 @app.get("/health")
 def health(request: Request) -> dict:
-    p: RAGPipeline = request.app.state.pipeline
+    router: Router = request.app.state.router
+    p = router.pipelines[router.primary.name]
     return {
         "status": "ok",
         "version": __version__,
@@ -66,18 +69,26 @@ def health(request: Request) -> dict:
         "model_id": p.llm.model_id,
         "embedder": p.index.embedder.name,
         "chunks": len(p.index.chunks),
+        "routes": [{"name": r.name, "model_id": r.model_id, "weight": r.weight} for r in router.routes],
     }
 
 
 @app.post("/ask", response_model=AskResponse)
-def ask(body: AskRequest, request: Request) -> AskResponse:
-    result = request.app.state.pipeline.answer(body.question)
+def ask(
+    body: AskRequest,
+    request: Request,
+    x_evalgate_user: Annotated[str | None, Header(description="sticky A/B assignment key")] = None,
+) -> AskResponse:
+    result, route, fallback = request.app.state.router.answer(body.question, x_evalgate_user)
     log.info(
-        "ask prompt=%s model=%s in_tokens=%d out_tokens=%d latency_ms=%.0f",
+        "ask route=%s fallback=%s prompt=%s model=%s in_tokens=%d out_tokens=%d latency_ms=%.0f",
+        route.name,
+        fallback,
         result.prompt_version,
         result.model_id,
         result.input_tokens,
         result.output_tokens,
         result.latency_ms,
     )
-    return AskResponse(**{k: v for k, v in result.__dict__.items() if k != "contexts"})
+    fields = {k: v for k, v in result.__dict__.items() if k != "contexts"}
+    return AskResponse(**fields, route=route.name, fallback=fallback)

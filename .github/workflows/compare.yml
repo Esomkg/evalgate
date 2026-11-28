@@ -1,0 +1,60 @@
+name: compare-models
+
+# Manual quality-vs-cost A/B: same golden set, retriever, prompt and judge for every candidate.
+# Ollama runs on the 4-vCPU GitHub runner here, so self-hosted latency/cost differ from the
+# m7i-flex.large in infra/terraform/self_hosted.tf; use that instance for the numbers you publish.
+on:
+  workflow_dispatch:
+    inputs:
+      candidates:
+        description: "Space-separated provider:model_id list"
+        default: "bedrock:eu.amazon.nova-micro-v1:0 ollama:qwen2.5:3b"
+      limit:
+        description: "Answerable questions per candidate (all refusal cases are always added)"
+        default: "20"
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: compare-models
+  cancel-in-progress: false
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    if: vars.AWS_EVAL_ROLE_ARN != ''
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_EVAL_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION || 'eu-north-1' }}
+      - run: pip install -r requirements.txt
+      - name: Start Ollama and pull candidate models
+        env:
+          CANDIDATES: ${{ inputs.candidates }}
+        run: |
+          curl -fsSL https://ollama.com/install.sh | sh
+          for c in $CANDIDATES; do
+            case "$c" in ollama:*) ollama pull "${c#ollama:}" ;; esac
+          done
+      - name: Compare
+        env:
+          CANDIDATES: ${{ inputs.candidates }}
+          LIMIT: ${{ inputs.limit }}
+          EVALGATE_AWS_REGION: ${{ vars.AWS_REGION || 'eu-north-1' }}
+          EVALGATE_JUDGE_MODEL_ID: ${{ vars.JUDGE_MODEL_ID || 'eu.amazon.nova-lite-v1:0' }}
+        run: python -m evalgate.compare $CANDIDATES --limit "$LIMIT"
+      - if: always() && hashFiles('evals/reports/compare.md') != ''
+        run: cat evals/reports/compare.md >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: compare-report
+          path: evals/reports/compare.*
