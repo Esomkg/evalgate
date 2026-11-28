@@ -24,3 +24,11 @@ def test_load_rejects_mismatched_embedder(fake_env):
     other.name = "other"
     with pytest.raises(ValueError):
         VectorIndex.load(fake_env.index_dir, other)
+
+
+def test_load_or_build_rebuilds_when_corpus_changes(fake_env):
+    VectorIndex.load_or_build(fake_env.corpus_path, fake_env.index_dir, FakeEmbedder())
+    lines = fake_env.corpus_path.read_text().splitlines()
+    fake_env.corpus_path.write_text("\n".join(lines[:-1]) + "\n")
+    index = VectorIndex.load_or_build(fake_env.corpus_path, fake_env.index_dir, FakeEmbedder())
+    assert len(index.chunks) == len(lines) - 1

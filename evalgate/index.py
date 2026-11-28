@@ -1,6 +1,7 @@
 """In-memory vector index persisted to disk. Swapped for pgvector in a later milestone."""
 
 import argparse
+import hashlib
 import json
 from dataclasses import dataclass
 from pathlib import Path
@@ -25,23 +26,32 @@ class Hit:
     score: float
 
 
+def corpus_digest(corpus_path: Path) -> str:
+    return hashlib.sha256(corpus_path.read_bytes()).hexdigest()
+
+
 class VectorIndex:
-    def __init__(self, chunks: list[Chunk], vectors: np.ndarray, embedder: Embedder):
+    def __init__(self, chunks: list[Chunk], vectors: np.ndarray, embedder: Embedder, corpus_sha256: str | None = None):
         self.chunks = chunks
         self.vectors = vectors
         self.embedder = embedder
+        self.corpus_sha256 = corpus_sha256
 
     @classmethod
     def build(cls, corpus_path: Path, embedder: Embedder, batch_size: int = 64) -> "VectorIndex":
         chunks = [Chunk(**json.loads(line)) for line in corpus_path.read_text().splitlines() if line]
         texts = [f"{c.title}\n{c.text}" for c in chunks]
         vectors = np.vstack([embedder.embed(texts[i : i + batch_size]) for i in range(0, len(texts), batch_size)])
-        return cls(chunks, vectors, embedder)
+        return cls(chunks, vectors, embedder, corpus_digest(corpus_path))
 
     def save(self, index_dir: Path) -> None:
         index_dir.mkdir(parents=True, exist_ok=True)
         np.save(index_dir / "vectors.npy", self.vectors)
-        meta = {"embedder": self.embedder.name, "chunks": [c.__dict__ for c in self.chunks]}
+        meta = {
+            "embedder": self.embedder.name,
+            "corpus_sha256": self.corpus_sha256,
+            "chunks": [c.__dict__ for c in self.chunks],
+        }
         (index_dir / "meta.json").write_text(json.dumps(meta, ensure_ascii=False))
 
     @classmethod
@@ -49,16 +59,20 @@ class VectorIndex:
         meta = json.loads((index_dir / "meta.json").read_text())
         if meta["embedder"] != embedder.name:
             raise ValueError(f"index built with {meta['embedder']}, but embedder is {embedder.name}; rebuild it")
-        return cls([Chunk(**c) for c in meta["chunks"]], np.load(index_dir / "vectors.npy"), embedder)
+        chunks = [Chunk(**c) for c in meta["chunks"]]
+        return cls(chunks, np.load(index_dir / "vectors.npy"), embedder, meta.get("corpus_sha256"))
 
     @classmethod
     def load_or_build(cls, corpus_path: Path, index_dir: Path, embedder: Embedder) -> "VectorIndex":
         try:
-            return cls.load(index_dir, embedder)
+            index = cls.load(index_dir, embedder)
+            if index.corpus_sha256 == corpus_digest(corpus_path):
+                return index
         except (FileNotFoundError, ValueError):
-            index = cls.build(corpus_path, embedder)
-            index.save(index_dir)
-            return index
+            pass
+        index = cls.build(corpus_path, embedder)
+        index.save(index_dir)
+        return index
 
     def search(self, query: str, k: int) -> list[Hit]:
         q = self.embedder.embed([query])[0]
