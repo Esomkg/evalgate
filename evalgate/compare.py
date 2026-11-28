@@ -76,6 +76,11 @@ def main() -> None:
     parser.add_argument("--limit", type=int, default=None, help="first N answerable questions + all refusal cases")
     parser.add_argument("--out", type=Path, default=EVALS_DIR / "reports")
     parser.add_argument("--resume", action="store_true", help="reuse candidates already in compare.json")
+    parser.add_argument(
+        "--no-hourly-pricing",
+        action="store_true",
+        help="report self-hosted cost as n/a (the hourly rate in pricing.yaml is for a different machine)",
+    )
     args = parser.parse_args()
 
     s = get_settings()
@@ -84,6 +89,8 @@ def main() -> None:
     prompt = load_prompt(s.prompts_dir, s.prompt_name, s.prompt_version)
     judge = build_llm(s, provider=s.judge_provider, model_id=s.judge_model_id)
     pricing = yaml.safe_load((EVALS_DIR / "pricing.yaml").read_text()) or {}
+    if args.no_hourly_pricing:
+        pricing = {k: v for k, v in pricing.items() if "hourly_usd" not in v}
     gate = yaml.safe_load((EVALS_DIR / "thresholds.yaml").read_text())["generation"]
 
     args.out.mkdir(parents=True, exist_ok=True)

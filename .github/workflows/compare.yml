@@ -3,6 +3,7 @@ name: compare-models
 # Manual quality-vs-cost A/B: same golden set, retriever, prompt and judge for every candidate.
 # Ollama runs on the 4-vCPU GitHub runner here, so self-hosted latency/cost differ from the
 # m7i-flex.large in infra/terraform/self_hosted.tf; use that instance for the numbers you publish.
+# Self-hosted cost is reported as n/a here for the same reason.
 on:
   workflow_dispatch:
     inputs:
@@ -51,7 +52,8 @@ jobs:
           LIMIT: ${{ inputs.limit }}
           EVALGATE_AWS_REGION: ${{ vars.AWS_REGION || 'eu-north-1' }}
           EVALGATE_JUDGE_MODEL_ID: ${{ vars.JUDGE_MODEL_ID || 'eu.amazon.nova-lite-v1:0' }}
-        run: python -m evalgate.compare $CANDIDATES --limit "$LIMIT"
+        # pricing.yaml's hourly rate is for the m7i-flex.large, not this runner, so self-hosted cost shows n/a.
+        run: python -m evalgate.compare $CANDIDATES --limit "$LIMIT" --no-hourly-pricing
       - if: always() && hashFiles('evals/reports/compare.md') != ''
         run: cat evals/reports/compare.md >> "$GITHUB_STEP_SUMMARY"
       - if: always()
