@@ -31,11 +31,8 @@ jobs:
         with:
           python-version: "3.11"
           cache: pip
-      - uses: aws-actions/configure-aws-credentials@v4
-        with:
-          role-to-assume: ${{ vars.AWS_EVAL_ROLE_ARN }}
-          aws-region: ${{ vars.AWS_REGION || 'eu-north-1' }}
       - run: pip install -r requirements.txt
+      # Before AWS credentials exist in the job, so the downloaded installer never sees them.
       - name: Start Ollama and pull candidate models
         env:
           CANDIDATES: ${{ inputs.candidates }}
@@ -44,6 +41,10 @@ jobs:
           for c in $CANDIDATES; do
             case "$c" in ollama:*) ollama pull "${c#ollama:}" ;; esac
           done
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_EVAL_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION || 'eu-north-1' }}
       - name: Compare
         env:
           CANDIDATES: ${{ inputs.candidates }}
