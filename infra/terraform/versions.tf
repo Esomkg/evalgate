@@ -8,8 +8,9 @@ terraform {
   }
   # Bucket name is supplied at init time: terraform init -backend-config=backend.hcl
   backend "s3" {
-    key    = "evalgate/terraform.tfstate"
-    region = "eu-north-1"
+    key            = "evalgate/terraform.tfstate"
+    region         = "eu-north-1"
+    dynamodb_table = "evalgate-tflock"
   }
 }
 

@@ -63,6 +63,7 @@ cp terraform.tfvars.example terraform.tfvars   # set github_repo and your IP
 # one-off: versioned S3 bucket for remote state
 aws s3api create-bucket --bucket evalgate-tfstate-<account-id> --create-bucket-configuration LocationConstraint=eu-north-1
 aws s3api put-bucket-versioning --bucket evalgate-tfstate-<account-id> --versioning-configuration Status=Enabled
+aws dynamodb create-table --table-name evalgate-tflock --attribute-definitions AttributeName=LockID,AttributeType=S --key-schema AttributeName=LockID,KeyType=HASH --billing-mode PAY_PER_REQUEST
 cp backend.hcl.example backend.hcl                # set the bucket name
 terraform init -backend-config=backend.hcl && terraform apply
 ```
