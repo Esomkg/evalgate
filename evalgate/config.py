@@ -7,7 +7,9 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="EVALGATE_", env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_prefix="EVALGATE_", env_file=".env", extra="ignore", str_strip_whitespace=True
+    )
 
     aws_region: str = "eu-north-1"
 
