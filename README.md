@@ -69,6 +69,18 @@ Each candidate answers the same questions with the same retriever, prompt and ju
 
 Cost per request (`evals/pricing.yaml`) is Bedrock's per-token price for Bedrock models. For self-hosted models it is the instance time the request used: latency × hourly price, a lower bound that assumes a fully busy instance.
 
+**Results (2026-11-28, 42 questions, judge Nova Lite)** — full table in `evals/comparisons/`:
+
+| Candidate | Correctness | Citation | Refusal | p95 latency | $ / 1k requests | Gate |
+|---|---|---|---|---|---|---|
+| Bedrock Nova Micro | 0.953 | 1.000 | 1.000 | 3.2 s | 0.030 | pass |
+| Bedrock Nova Lite | 0.937 | 1.000 | 1.000 | 4.4 s | 0.052 | pass |
+| Ollama qwen2.5:1.5b (m7i-flex.large) | 0.910 | 0.133 | 0.917 | 25 s | 0.385 | fail |
+| Ollama qwen2.5:3b (m7i-flex.large) | 0.923 | 0.900 | 1.000 | 38 s | 0.732 | fail (latency) |
+| Ollama llama3.2:3b (m7i-flex.large) | 0.917 | 0.867 | 1.000 | 51 s | 0.807 | fail |
+
+On a 2-vCPU CPU instance, self-hosting is about 24× the cost of Nova Micro per request, even at full utilisation, and 8–15× slower. Of the self-hosted models, qwen2.5:3b comes closest: it clears every quality threshold and fails only on latency. Self-hosting needs GPU capacity (a paid plan) to compete. Until then, Nova Micro stays the primary route, and the router can send a small share of traffic to a candidate once it passes the gate.
+
 **Self-hosted model on AWS:** `terraform apply -var self_hosted_enabled=true` starts an Ollama EC2 instance and prints `ollama_public_url`. The instance is reachable only from `allowed_cidrs` and the API tasks. Point the comparison at it with `EVALGATE_OLLAMA_URL=<url>`. The Free plan has no GPU quota and only allows free-tier instance types, so the instance is an `m7i-flex.large` (2 vCPU, 8 GiB, about $0.10/h) running 1.5–3B models on CPU. Apply with `self_hosted_enabled=false` to remove it.
 
 **Routing:** `EVALGATE_ROUTES` (JSON, see `.env.example`) splits `/ask` traffic by weight. Sending the `X-EvalGate-User` header keeps a caller on the same variant. If a non-primary route errors, the request falls back to the primary route. Responses include `route` and `fallback`. Setting `-var self_hosted_weight=0.1` makes Terraform send 10% of ECS traffic to the self-hosted model, with Bedrock as the fallback.
