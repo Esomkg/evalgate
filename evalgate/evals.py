@@ -267,7 +267,8 @@ def main() -> None:
     args.out.mkdir(parents=True, exist_ok=True)
     (args.out / "latest.json").write_text(json.dumps(results, indent=2, ensure_ascii=False))
     if args.update_baseline and not failures:
-        args.baseline.write_text(json.dumps(summarize(results), indent=2) + "\n")
+        # Merge so a partial run (e.g. without --ragas) cannot drop sections it did not measure.
+        args.baseline.write_text(json.dumps({**baseline, **summarize(results)}, indent=2) + "\n")
     report = to_markdown(results, failures, baseline)
     (args.out / "latest.md").write_text(report)
     print(report)
