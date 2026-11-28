@@ -24,10 +24,16 @@ class Route:
 
 
 def parse_routes(settings: Settings) -> list[Route]:
-    """`EVALGATE_ROUTES` is a JSON list of {name, provider, model_id, weight}; the first entry is the primary."""
+    """`EVALGATE_ROUTES` is a JSON list of {name, provider, model_id, weight}; the first entry is the primary.
+
+    An empty model_id falls back to `llm_model_id`.
+    """
     if not settings.routes.strip():
         return [Route("primary", settings.llm_provider, settings.llm_model_id, 1.0)]
     routes = [Route(**r) for r in json.loads(settings.routes)]
+    for r in routes:
+        # Empty model_id means "the deployed llm_model_id", so CI's deploy override reaches the route too.
+        r.model_id = r.model_id or settings.llm_model_id
     if not routes or any(r.weight < 0 for r in routes) or sum(r.weight for r in routes) <= 0:
         raise ValueError("EVALGATE_ROUTES needs at least one route and positive total weight")
     if len({r.name for r in routes}) != len(routes):

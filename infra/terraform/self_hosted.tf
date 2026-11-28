@@ -80,8 +80,9 @@ resource "aws_instance" "ollama" {
 locals {
   ollama_url = var.self_hosted_enabled ? "http://${aws_instance.ollama[0].private_ip}:11434" : ""
   # Primary Bedrock route first; the API falls back to it if the self-hosted route errors.
+  # model_id "" = EVALGATE_LLM_MODEL_ID, which the CI deploy sets to the model the eval gate tested.
   ab_routes = var.self_hosted_enabled && var.self_hosted_weight > 0 ? jsonencode([
-    { name = "bedrock", provider = "bedrock", model_id = var.llm_model_id, weight = 1 - var.self_hosted_weight },
+    { name = "bedrock", provider = "bedrock", model_id = "", weight = 1 - var.self_hosted_weight },
     { name = "self-hosted", provider = "ollama", model_id = var.self_hosted_models[0], weight = var.self_hosted_weight },
   ]) : ""
 }

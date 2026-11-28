@@ -56,6 +56,13 @@ def test_parse_routes_validates(fake_env, monkeypatch):
         parse_routes(get_settings())
 
 
+def test_empty_route_model_id_uses_deployed_model(fake_env, monkeypatch):
+    monkeypatch.setenv("EVALGATE_LLM_MODEL_ID", "tested-model")
+    monkeypatch.setenv("EVALGATE_ROUTES", json.dumps([{"name": "x", "provider": "fake", "model_id": "", "weight": 1}]))
+    get_settings.cache_clear()
+    assert parse_routes(get_settings())[0].model_id == "tested-model"
+
+
 def test_api_reports_route(fake_env, monkeypatch):
     routes = [
         {"name": "control", "provider": "fake", "model_id": "", "weight": 0.5},
