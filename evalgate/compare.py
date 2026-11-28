@@ -89,7 +89,16 @@ def main() -> None:
     args.out.mkdir(parents=True, exist_ok=True)
     out_json = args.out / "compare.json"
     previous = json.loads(out_json.read_text()) if args.resume and out_json.exists() else {}
-    done = {r["candidate"]: r for r in previous.get("summary", [])}
+    conditions = {
+        "prompt": f"{prompt.name}/{prompt.version}",
+        "judge": s.judge_model_id,
+        "question_ids": [i.id for i in items],
+    }
+    # Only reuse scores measured under identical conditions, or the table would mix benchmarks.
+    same = all(previous.get(k) == v for k, v in conditions.items())
+    if previous and not same:
+        print("--resume: previous run used a different prompt, judge or question set; re-running all", flush=True)
+    done = {r["candidate"]: r for r in previous.get("summary", [])} if same else {}
     rows, details = [], {}
     for provider, model_id in args.candidates:
         name = f"{provider}:{model_id}"
@@ -104,8 +113,8 @@ def main() -> None:
         # Write after every candidate so a crash late in a long run keeps the finished ones.
         report = to_markdown(rows, len(items), s.judge_model_id)
         (args.out / "compare.md").write_text(report)
-        payload = {"prompt": f"{prompt.name}/{prompt.version}", "judge": s.judge_model_id, "summary": rows}
-        out_json.write_text(json.dumps({**payload, "items": details}, indent=2, ensure_ascii=False))
+        payload = {**conditions, "summary": rows, "items": details}
+        out_json.write_text(json.dumps(payload, indent=2, ensure_ascii=False))
         print(f"{name}: done", flush=True)
     print(report)
 
