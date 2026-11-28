@@ -30,7 +30,8 @@ JUDGE_SYSTEM = """You are a strict evaluator of a question-answering assistant.
 Return ONLY a JSON object with these keys:
   "faithfulness": number 0-1, the share of claims in ANSWER that are supported by PASSAGES,
   "correctness": number 0-1, how well ANSWER agrees with REFERENCE (ignore extra supported detail),
-  "refused": true if ANSWER declines or says it does not know, else false,
+  "refused": true if ANSWER declines, says it can only help with other topics, or says it does not know,
+             even if it also adds citations or points to other services; else false,
   "reason": one short sentence."""
 
 JUDGE_USER = """QUESTION: {question}
@@ -43,7 +44,7 @@ PASSAGES:
 ANSWER: {answer}"""
 
 REFUSAL_PATTERN = re.compile(
-    r"\b(don't know|do not know|not able to|cannot answer|can't answer|no information)\b", re.I
+    r"\b(don't know|do not know|not able to|cannot answer|can't answer|no information|can only help)\b", re.I
 )
 
 
