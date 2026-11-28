@@ -4,6 +4,7 @@ Optional dependency: pip install -r requirements-ragas.txt
 """
 
 import asyncio
+import math
 import os
 
 import numpy as np
@@ -66,9 +67,11 @@ def ragas_metrics(rows: list[dict], judge_model_id: str, region: str, limit: int
     items = asyncio.run(score_all())
     out: dict = {}
     for m in METRICS:
-        values = [i[m] for i in items if i[m] is not None]
+        # NaN means Ragas found nothing to score (e.g. no claims extracted from a short answer); skip it.
+        values = [i[m] for i in items if i[m] is not None and not math.isnan(i[m])]
         out[m] = float(np.mean(values)) if values else 0.0
     out["scored"] = len(items)
     out["errors"] = sum(i[m] is None for i in items for m in METRICS)
+    out["undefined"] = sum(i[m] is not None and math.isnan(i[m]) for i in items for m in METRICS)
     out["items"] = items
     return out
