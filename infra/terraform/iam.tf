@@ -52,7 +52,9 @@ resource "aws_iam_openid_connect_provider" "github" {
 }
 
 locals {
-  github_oidc_arn = var.create_github_oidc_provider ? aws_iam_openid_connect_provider.github[0].arn : "arn:aws:iam::${data.aws_caller_identity.current.account_id}:oidc-provider/token.actions.githubusercontent.com"
+  # GitHub sends either repo:<owner>/<repo>:... or, with immutable IDs, repo:<owner>@<id>/<repo>@<id>:...
+  github_sub_repos = compact([var.github_repo, var.github_repo_with_ids])
+  github_oidc_arn  = var.create_github_oidc_provider ? aws_iam_openid_connect_provider.github[0].arn : "arn:aws:iam::${data.aws_caller_identity.current.account_id}:oidc-provider/token.actions.githubusercontent.com"
 }
 
 # Evals run on pull requests, so this role can only call Bedrock.
@@ -71,7 +73,7 @@ data "aws_iam_policy_document" "github_eval_assume" {
     condition {
       test     = "StringLike"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = ["repo:${var.github_repo}:*"]
+      values   = [for r in local.github_sub_repos : "repo:${r}:*"]
     }
   }
 }
@@ -111,7 +113,7 @@ data "aws_iam_policy_document" "github_deploy_assume" {
     condition {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = ["repo:${var.github_repo}:ref:refs/heads/main"]
+      values   = [for r in local.github_sub_repos : "repo:${r}:ref:refs/heads/main"]
     }
   }
 }
