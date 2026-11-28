@@ -156,7 +156,8 @@ def to_markdown(results: dict, failures: list[str]) -> str:
         for k, v in results.get(section, {}).items():
             if k in ("items", "k") or v is None:
                 continue
-            lines.append(f"| {section}.{k} | {v:.4f} |" if isinstance(v, float) else f"| {section}.{k} | {v} |")
+            fmt = ".6f" if k.endswith("_usd") else ".4f"
+            lines.append(f"| {section}.{k} | {v:{fmt}} |" if isinstance(v, float) else f"| {section}.{k} | {v} |")
     if failures:
         lines += ["", "### Threshold breaches", *[f"- {f}" for f in failures]]
     return "\n".join(lines) + "\n"

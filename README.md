@@ -60,7 +60,11 @@ python -m evalgate.evals                    # + generation and LLM-as-judge on B
 ```bash
 cd infra/terraform
 cp terraform.tfvars.example terraform.tfvars   # set github_repo and your IP
-terraform init && terraform apply
+# one-off: versioned S3 bucket for remote state
+aws s3api create-bucket --bucket evalgate-tfstate-<account-id> --create-bucket-configuration LocationConstraint=eu-north-1
+aws s3api put-bucket-versioning --bucket evalgate-tfstate-<account-id> --versioning-configuration Status=Enabled
+cp backend.hcl.example backend.hcl                # set the bucket name
+terraform init -backend-config=backend.hcl && terraform apply
 ```
 
 Then in GitHub → Settings → Secrets and variables → Actions → **Variables**:

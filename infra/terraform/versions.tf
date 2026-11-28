@@ -6,7 +6,11 @@ terraform {
       version = "~> 5.70"
     }
   }
-  # For team use, move state to S3: backend "s3" { bucket = "...", key = "evalgate/terraform.tfstate", region = "eu-north-1" }
+  # Bucket name is supplied at init time: terraform init -backend-config=backend.hcl
+  backend "s3" {
+    key    = "evalgate/terraform.tfstate"
+    region = "eu-north-1"
+  }
 }
 
 provider "aws" {
