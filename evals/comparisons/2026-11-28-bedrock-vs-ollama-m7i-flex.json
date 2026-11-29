@@ -1,0 +1,76 @@
+{
+  "prompt": "answer/v2",
+  "judge": "eu.amazon.nova-lite-v1:0",
+  "summary": [
+    {
+      "candidate": "bedrock:eu.amazon.nova-micro-v1:0",
+      "faithfulness": 0.9466666666666668,
+      "correctness": 0.9533333333333333,
+      "citation_rate": 1.0,
+      "refusal_accuracy": 1.0,
+      "p95_latency_ms": 3237.2599999999898,
+      "avg_cost_usd": 3.0325000000000002e-05,
+      "passes_gate": true,
+      "failures": []
+    },
+    {
+      "candidate": "bedrock:eu.amazon.nova-lite-v1:0",
+      "faithfulness": 0.9466666666666667,
+      "correctness": 0.9366666666666668,
+      "citation_rate": 1.0,
+      "refusal_accuracy": 1.0,
+      "p95_latency_ms": 4371.89,
+      "avg_cost_usd": 5.191714285714285e-05,
+      "passes_gate": true,
+      "failures": []
+    },
+    {
+      "candidate": "ollama:qwen2.5:1.5b",
+      "faithfulness": 0.9166666666666666,
+      "correctness": 0.91,
+      "citation_rate": 0.13333333333333333,
+      "refusal_accuracy": 0.9166666666666666,
+      "p95_latency_ms": 25042.024999999994,
+      "avg_cost_usd": 0.0003848682309854497,
+      "passes_gate": false,
+      "failures": [
+        "generation.citation_rate = 0.133 (threshold 0.9)",
+        "generation.refusal_accuracy = 0.917 (threshold 1.0)",
+        "generation.p95_latency_ms = 25042.025 (threshold 8000)"
+      ]
+    },
+    {
+      "candidate": "ollama:qwen2.5:3b",
+      "faithfulness": 0.9333333333333333,
+      "correctness": 0.9233333333333333,
+      "citation_rate": 0.9,
+      "refusal_accuracy": 1.0,
+      "p95_latency_ms": 37667.68,
+      "avg_cost_usd": 0.0007316336441798941,
+      "passes_gate": false,
+      "failures": [
+        "generation.p95_latency_ms = 37667.680 (threshold 8000)"
+      ]
+    },
+    {
+      "candidate": "ollama:llama3.2:3b",
+      "faithfulness": 0.9066666666666666,
+      "correctness": 0.9166666666666666,
+      "citation_rate": 0.8666666666666667,
+      "refusal_accuracy": 1.0,
+      "p95_latency_ms": 50728.435,
+      "avg_cost_usd": 0.00080726969510582,
+      "passes_gate": false,
+      "failures": [
+        "generation.citation_rate = 0.867 (threshold 0.9)",
+        "generation.p95_latency_ms = 50728.435 (threshold 8000)"
+      ]
+    }
+  ],
+  "setup": {
+    "questions": "first 30 answerable + 12 refusal from evals/golden.jsonl",
+    "self_hosted_host": "m7i-flex.large (2 vCPU, 8 GiB), Ollama 0.40.19, eu-north-1",
+    "bedrock_region": "eu-north-1",
+    "date": "2026-11-28"
+  }
+}

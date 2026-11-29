@@ -81,12 +81,15 @@ resource "aws_ecs_task_definition" "api" {
     image        = "${aws_ecr_repository.api.repository_url}:${var.image_tag}"
     essential    = true
     portMappings = [{ containerPort = 8000, protocol = "tcp" }]
-    environment = [
+    environment = concat([
       { name = "EVALGATE_AWS_REGION", value = var.aws_region },
       { name = "EVALGATE_LLM_PROVIDER", value = "bedrock" },
       { name = "EVALGATE_LLM_MODEL_ID", value = var.llm_model_id },
       { name = "EVALGATE_JUDGE_MODEL_ID", value = var.judge_model_id },
-    ]
+      ], local.ab_routes == "" ? [] : [
+      { name = "EVALGATE_OLLAMA_URL", value = local.ollama_url },
+      { name = "EVALGATE_ROUTES", value = local.ab_routes },
+    ])
     logConfiguration = {
       logDriver = "awslogs"
       options = {

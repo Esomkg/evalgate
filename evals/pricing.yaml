@@ -1,3 +1,10 @@
 # USD per 1M tokens. Check https://aws.amazon.com/bedrock/pricing/ for your region and update.
 eu.amazon.nova-micro-v1:0: {input: 0.035, output: 0.14}
 eu.amazon.nova-lite-v1:0: {input: 0.06, output: 0.24}
+# Self-hosted models (Ollama) cost the instance-hours a request keeps busy: latency x hourly rate.
+# m7i-flex.large (2 vCPU, 8 GiB) on-demand in eu-north-1 = $0.10175/h (AWS Price List API); the largest
+# free-plan-eligible type, and what infra/terraform/self_hosted.tf runs. This assumes one
+# request at a time on a fully used instance; idle hours make the real figure higher.
+qwen2.5:1.5b: {hourly_usd: 0.10175}
+qwen2.5:3b: {hourly_usd: 0.10175}
+llama3.2:3b: {hourly_usd: 0.10175}

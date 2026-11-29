@@ -81,6 +81,15 @@ def _parse_judge(text: str) -> dict:
     return json.loads(match.group(0))
 
 
+def request_cost(price: dict | None, input_tokens: int, output_tokens: int, latency_ms: float) -> float | None:
+    """Token-priced APIs bill per token; self-hosted models cost the instance-time a request occupies."""
+    if not price:
+        return None
+    if "hourly_usd" in price:
+        return latency_ms / 3_600_000 * price["hourly_usd"]
+    return (input_tokens * price["input"] + output_tokens * price["output"]) / 1e6
+
+
 def generation_metrics(pipeline: RAGPipeline, judge: LLM, items: list[GoldItem], pricing: dict) -> dict:
     rows = []
     for item in items:
@@ -101,8 +110,7 @@ def generation_metrics(pipeline: RAGPipeline, judge: LLM, items: list[GoldItem],
         else:
             refused = bool(REFUSAL_PATTERN.search(ans.answer))
         cited_ns = {int(n) for n in re.findall(r"\[(\d+)\]", ans.answer)}
-        price = pricing.get(ans.model_id)
-        cost = (ans.input_tokens * price["input"] + ans.output_tokens * price["output"]) / 1e6 if price else None
+        cost = request_cost(pricing.get(ans.model_id), ans.input_tokens, ans.output_tokens, ans.latency_ms)
         rows.append(
             {
                 "id": item.id,

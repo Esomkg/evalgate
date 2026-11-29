@@ -71,29 +71,25 @@ class BedrockLLM:
 
 
 class OllamaLLM:
-    """Local development model served by Ollama."""
+    """Self-hosted model served by Ollama (local dev, or the EC2 instance in infra/terraform/self_hosted.tf)."""
 
-    def __init__(self, model_id: str, url: str, temperature: float):
+    def __init__(self, model_id: str, url: str, max_tokens: int, temperature: float):
         self.model_id = model_id
         self.url = url.rstrip("/")
+        self.max_tokens = max_tokens
         self.temperature = temperature
 
     def generate(self, system: str, user: str) -> LLMResponse:
-        start = time.perf_counter()
-        resp = httpx.post(
-            f"{self.url}/api/chat",
-            json={
-                "model": self.model_id,
-                "stream": False,
-                "options": {"temperature": self.temperature},
-                "messages": [
-                    {"role": "system", "content": system},
-                    {"role": "user", "content": user},
-                ],
-            },
-            timeout=120,
-        )
-        resp.raise_for_status()
+        for attempt in range(3):
+            start = time.perf_counter()
+            try:
+                resp = self._chat(system, user)
+                break
+            except httpx.TransportError:
+                # A restarted model server drops in-flight requests; give it a moment to come back.
+                if attempt == 2:
+                    raise
+                time.sleep(10 * (attempt + 1))
         data = resp.json()
         return LLMResponse(
             text=data["message"]["content"],
@@ -102,6 +98,23 @@ class OllamaLLM:
             latency_ms=(time.perf_counter() - start) * 1000,
             model_id=self.model_id,
         )
+
+    def _chat(self, system: str, user: str) -> httpx.Response:
+        resp = httpx.post(
+            f"{self.url}/api/chat",
+            json={
+                "model": self.model_id,
+                "stream": False,
+                "options": {"temperature": self.temperature, "num_predict": self.max_tokens},
+                "messages": [
+                    {"role": "system", "content": system},
+                    {"role": "user", "content": user},
+                ],
+            },
+            timeout=180,
+        )
+        resp.raise_for_status()
+        return resp
 
 
 class FakeLLM:
@@ -122,7 +135,7 @@ def build_llm(settings: Settings, provider: str | None = None, model_id: str | N
     if provider == "bedrock":
         return BedrockLLM(model_id, settings.aws_region, settings.llm_max_tokens, settings.llm_temperature)
     if provider == "ollama":
-        return OllamaLLM(model_id, settings.ollama_url, settings.llm_temperature)
+        return OllamaLLM(model_id, settings.ollama_url, settings.llm_max_tokens, settings.llm_temperature)
     if provider == "fake":
         return FakeLLM()
     raise ValueError(f"unknown llm provider: {provider}")
