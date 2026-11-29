@@ -5,7 +5,7 @@ from typing import Annotated
 from fastapi import FastAPI, Header, Request
 from pydantic import BaseModel, StringConstraints
 
-from evalgate import __version__
+from evalgate import __version__, metrics, tracing
 from evalgate.config import get_settings
 from evalgate.index import VectorIndex
 from evalgate.prompts import load_prompt
@@ -36,8 +36,10 @@ class AskResponse(BaseModel):
     input_tokens: int
     output_tokens: int
     latency_ms: float
+    cost_usd: float | None
     route: str
     fallback: bool
+    trace_id: str | None = None
 
 
 def build_router() -> Router:
@@ -53,6 +55,7 @@ async def lifespan(app: FastAPI):
     p = app.state.router.pipelines[app.state.router.primary.name]
     log.info("pipeline ready: %d chunks, routes=%s", len(p.index.chunks), [r.name for r in app.state.router.routes])
     yield
+    tracing.shutdown()
 
 
 app = FastAPI(title="EvalGate", version=__version__, lifespan=lifespan)
@@ -79,16 +82,19 @@ def ask(
     request: Request,
     x_evalgate_user: Annotated[str | None, Header(description="sticky A/B assignment key")] = None,
 ) -> AskResponse:
-    result, route, fallback = request.app.state.router.answer(body.question, x_evalgate_user)
-    log.info(
-        "ask route=%s fallback=%s prompt=%s model=%s in_tokens=%d out_tokens=%d latency_ms=%.0f",
-        route.name,
-        fallback,
-        result.prompt_version,
-        result.model_id,
-        result.input_tokens,
-        result.output_tokens,
-        result.latency_ms,
-    )
+    router: Router = request.app.state.router
+    with tracing.observe("ask", input=body.question) as root:
+        try:
+            result, route, fallback = router.answer(body.question, x_evalgate_user)
+        except Exception as e:
+            metrics.record_error(router.primary.name, e)
+            raise
+        root.update(
+            output=result.answer,
+            metadata={"route": route.name, "fallback": fallback, "model_id": result.model_id},
+        )
+        root.update_trace(user_id=x_evalgate_user, tags=[route.name, result.prompt_version])
+        trace_id = root.trace_id
+    metrics.record_answer(result, route.name, fallback, trace_id)
     fields = {k: v for k, v in result.__dict__.items() if k != "contexts"}
-    return AskResponse(**fields, route=route.name, fallback=fallback)
+    return AskResponse(**fields, route=route.name, fallback=fallback, trace_id=trace_id)

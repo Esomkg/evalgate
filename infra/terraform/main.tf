@@ -89,7 +89,11 @@ resource "aws_ecs_task_definition" "api" {
       ], local.ab_routes == "" ? [] : [
       { name = "EVALGATE_OLLAMA_URL", value = local.ollama_url },
       { name = "EVALGATE_ROUTES", value = local.ab_routes },
-    ])
+    ], var.langfuse_enabled ? [{ name = "LANGFUSE_HOST", value = var.langfuse_host }] : [])
+    secrets = var.langfuse_enabled ? [
+      { name = "LANGFUSE_PUBLIC_KEY", valueFrom = local.langfuse_param_arns[0] },
+      { name = "LANGFUSE_SECRET_KEY", valueFrom = local.langfuse_param_arns[1] },
+    ] : []
     logConfiguration = {
       logDriver = "awslogs"
       options = {

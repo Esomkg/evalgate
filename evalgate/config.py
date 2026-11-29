@@ -33,6 +33,7 @@ class Settings(BaseSettings):
     corpus_path: Path = ROOT / "data" / "corpus.jsonl"
     index_dir: Path = ROOT / "data" / "index"
     prompts_dir: Path = ROOT / "prompts"
+    pricing_path: Path = ROOT / "evals" / "pricing.yaml"
 
 
 @lru_cache
