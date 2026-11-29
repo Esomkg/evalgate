@@ -217,8 +217,9 @@ data "aws_iam_policy_document" "execution_langfuse" {
   }
 }
 
+# Always attached (read-only on two parameter ARNs) so tasks still on a Langfuse-enabled revision keep
+# starting after langfuse_enabled is turned off; ECS only switches revisions on the next deploy.
 resource "aws_iam_role_policy" "execution_langfuse" {
-  count  = var.langfuse_enabled ? 1 : 0
   name   = "langfuse-ssm"
   role   = aws_iam_role.execution.id
   policy = data.aws_iam_policy_document.execution_langfuse.json
