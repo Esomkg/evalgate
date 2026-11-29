@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 
 from evalgate import metrics, tracing
 from evalgate.api import app
+from evalgate.config import get_settings
 from evalgate.rag import Answer
 
 
@@ -91,10 +92,22 @@ def test_ask_trace_has_retrieval_and_generation(fake_env, fake_langfuse):
     assert ("client", "shutdown", None) in fake_langfuse.log
 
 
-def test_tracing_disabled_without_keys(monkeypatch):
+def test_tracing_disabled_without_keys(fake_env, monkeypatch):
     monkeypatch.delenv("LANGFUSE_PUBLIC_KEY", raising=False)
+    get_settings.cache_clear()
     monkeypatch.setattr(tracing, "_client", None)
     monkeypatch.setattr(tracing, "_initialised", False)
     with tracing.observe("x") as obs:
         obs.update(output="ignored")
     assert tracing.client() is None
+
+
+def test_langfuse_keys_read_from_dotenv(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("LANGFUSE_PUBLIC_KEY", raising=False)
+    monkeypatch.delenv("LANGFUSE_SECRET_KEY", raising=False)
+    (tmp_path / ".env").write_text("LANGFUSE_PUBLIC_KEY=pk-lf-x\nLANGFUSE_SECRET_KEY=sk-lf-y\n")
+    get_settings.cache_clear()
+    s = get_settings()
+    assert (s.langfuse_public_key, s.langfuse_secret_key) == ("pk-lf-x", "sk-lf-y")
+    get_settings.cache_clear()

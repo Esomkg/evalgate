@@ -5,10 +5,11 @@ otherwise every call is a no-op, so tests and local runs need no Langfuse accoun
 """
 
 import logging
-import os
 from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Any
+
+from evalgate.config import get_settings
 
 log = logging.getLogger("evalgate.tracing")
 
@@ -30,12 +31,15 @@ def client() -> Any:
     global _client, _initialised
     if not _initialised:
         _initialised = True
-        if os.environ.get("LANGFUSE_PUBLIC_KEY") and os.environ.get("LANGFUSE_SECRET_KEY"):
+        s = get_settings()
+        if s.langfuse_public_key and s.langfuse_secret_key:
             try:
                 from langfuse import Langfuse
 
-                _client = Langfuse()
-                log.info("Langfuse tracing enabled (%s)", os.environ.get("LANGFUSE_HOST", "default host"))
+                _client = Langfuse(
+                    public_key=s.langfuse_public_key, secret_key=s.langfuse_secret_key, host=s.langfuse_host
+                )
+                log.info("Langfuse tracing enabled (%s)", s.langfuse_host)
             except Exception:
                 log.exception("Langfuse unavailable; tracing disabled")
     return _client
