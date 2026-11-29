@@ -6,6 +6,8 @@ The same line is queryable in Logs Insights (model, prompt version, trace id).
 """
 
 import json
+import sys
+import threading
 import time
 
 from evalgate.evals import REFUSAL_PATTERN
@@ -24,9 +26,17 @@ UNITS = {
 }
 
 
+_lock = threading.Lock()
+
+
 def _emit(record: dict) -> None:
     # Plain stdout, no log prefix: CloudWatch only extracts EMF from log events that are pure JSON.
-    print(json.dumps(record), flush=True)
+    # One write per record under a lock: /ask runs in a threadpool, and print() writes the newline
+    # separately, so concurrent requests could otherwise merge two records into one invalid line.
+    line = json.dumps(record) + "\n"
+    with _lock:
+        sys.stdout.write(line)
+        sys.stdout.flush()
 
 
 def emf(route: str, values: dict[str, float], **properties) -> dict:
