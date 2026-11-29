@@ -28,3 +28,7 @@ output "ollama_public_url" {
   description = "For `EVALGATE_OLLAMA_URL=... python -m evalgate.compare` from an allowed IP"
   value       = var.self_hosted_enabled ? "http://${aws_instance.ollama[0].public_ip}:11434" : null
 }
+
+output "dashboard_url" {
+  value = "https://${var.aws_region}.console.aws.amazon.com/cloudwatch/home?region=${var.aws_region}#dashboards/dashboard/${aws_cloudwatch_dashboard.main.dashboard_name}"
+}

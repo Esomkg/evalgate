@@ -10,6 +10,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY evalgate ./evalgate
 COPY prompts ./prompts
+COPY evals/pricing.yaml ./evals/
 COPY data/corpus.jsonl data/sources.yaml ./data/
 # Bake the embedding model and vector index into the image so startup is fast and offline.
 RUN python -m evalgate.index

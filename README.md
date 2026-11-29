@@ -2,7 +2,7 @@
 
 **An evaluation-gated LLMOps platform on AWS.** A RAG assistant answers questions about renting privately in England using GOV.UK guidance — but the point of the project is the operational system around it: **no prompt, model or retriever change ships unless it passes an automated evaluation suite.**
 
-> Milestones 1, 2 and 4 of 6: RAG on Amazon Bedrock, FastAPI gateway, prompt registry, ECS Fargate deployment with Terraform, a CI eval gate with a 110-question golden set, LLM-as-judge + Ragas metrics and baseline regression checks, and a self-hosted vs Bedrock quality/cost A/B with weighted routing.
+> Milestones 1–4 of 6: RAG on Amazon Bedrock, FastAPI gateway, prompt registry, ECS Fargate deployment with Terraform, a CI eval gate with a 110-question golden set, LLM-as-judge + Ragas metrics and baseline regression checks, a self-hosted vs Bedrock quality/cost A/B with weighted routing, and CloudWatch metrics, dashboard and alarms with optional Langfuse tracing.
 
 ## Architecture (milestone 1)
 
@@ -85,6 +85,30 @@ On a 2-vCPU CPU instance, self-hosting is about 24× the cost of Nova Micro per 
 
 **Routing:** `EVALGATE_ROUTES` (JSON, see `.env.example`) splits `/ask` traffic by weight. Sending the `X-EvalGate-User` header keeps a caller on the same variant. If a non-primary route errors, the request falls back to the primary route. Responses include `route` and `fallback`. Setting `-var self_hosted_weight=0.1` makes Terraform send 10% of ECS traffic to the self-hosted model, with Bedrock as the fallback. The ECS service ignores task-definition changes made by Terraform, which is how CI deploys work. Routing changes therefore reach running tasks on the next `main` deploy, which copies the latest revision, or straight away with `aws ecs update-service --cluster evalgate --service evalgate-api --task-definition evalgate --force-new-deployment`.
 
+## Observability
+
+**Metrics:** every `/ask` request prints one CloudWatch [Embedded Metric Format](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch_Embedded_Metric_Format.html) line (`evalgate/metrics.py`). CloudWatch Logs turns it into metrics in the `EvalGate` namespace, per `Route` and in total, with no agent and no extra IAM permissions. The metrics are `Requests`, `Errors`, `LatencyMs`, `InputTokens`, `OutputTokens`, `CostUSD` (from `evals/pricing.yaml`), `Refused` and `Fallback`. The same line carries the model, prompt version and trace ID for Logs Insights. `/ask` also returns `cost_usd` and `trace_id`.
+
+**Dashboard and alarms** (`infra/terraform/monitoring.tf`, `dashboard_url` output):
+
+| Alarm | Fires when |
+|---|---|
+| `evalgate-latency-p95` | p95 is above `latency_p95_alarm_ms` (8000, the eval-gate threshold) in 2 of 3 five-minute periods |
+| `evalgate-error-rate` | more than 5% of requests fail in 5 min (at least 5 requests) |
+| `evalgate-fallback-rate` | more than 10% of requests fall back from an A/B candidate |
+| `evalgate-hourly-cost` | model spend goes over `hourly_cost_alarm_usd` ($0.50) in an hour |
+
+Alarms notify the `evalgate-alarms` SNS topic. Set `alarm_email` to subscribe an email address, then confirm it from the AWS email. Missing data never alarms, so a service scaled to 0 stays quiet.
+
+**Tracing (optional):** with `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` set, each request becomes a Langfuse trace: an `ask` span containing `retrieve` (chunk IDs and scores) and `generate` (prompt, model, tokens, cost). The trace is tagged with the route and prompt version, and its user is `X-EvalGate-User`. Without the keys, tracing does nothing. On ECS, store the keys as SSM SecureStrings and apply with `-var langfuse_enabled=true`. The ECS agent injects them at task start, so they never appear in Terraform state or the task definition:
+
+```bash
+aws ssm put-parameter --type SecureString --name /evalgate/langfuse/public_key --value pk-lf-...
+aws ssm put-parameter --type SecureString --name /evalgate/langfuse/secret_key --value sk-lf-...
+```
+
+**Cost:** the dashboard, alarms and SNS fit in the CloudWatch free tier (3 dashboards, 10 alarms). Custom metrics are billed only for hours in which they are published, so there is no charge while ECS is at 0.
+
 ## Deploy to AWS
 
 ```bash
@@ -115,7 +139,7 @@ The first image must exist before the ECS service can start: either merge to `ma
 
 1. ✅ Foundation: RAG on Bedrock, FastAPI on ECS, Terraform, CI
 2. ✅ Eval gate v2: 110-question golden set, Ragas metrics, baseline regression checks
-3. Observability: Langfuse tracing, cost/latency dashboards, CloudWatch alarms
+3. ✅ Observability: Langfuse tracing, cost/latency dashboards, CloudWatch alarms
 4. ✅ Multi-model routing: self-hosted (Ollama on EC2) vs Bedrock, quality-vs-cost A/B, weighted routing with fallback
 5. Safety & progressive delivery: Bedrock Guardrails, red-team tests, ALB canary + auto-rollback
 6. Feedback loop: online LLM-as-judge, user feedback, Step Functions dataset refresh

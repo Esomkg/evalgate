@@ -78,3 +78,32 @@ variable "self_hosted_weight" {
     error_message = "self_hosted_weight must be between 0 and 1."
   }
 }
+
+variable "alarm_email" {
+  description = "Email subscribed to the alarm SNS topic (confirm the AWS email once); empty = no subscription"
+  type        = string
+  default     = ""
+}
+
+variable "latency_p95_alarm_ms" {
+  description = "Alarm when /ask p95 latency stays above this; matches the eval gate threshold"
+  type        = number
+  default     = 8000
+}
+
+variable "hourly_cost_alarm_usd" {
+  description = "Alarm when model spend in one hour exceeds this"
+  type        = number
+  default     = 0.5
+}
+
+variable "langfuse_enabled" {
+  description = "Inject Langfuse keys from SSM SecureStrings /evalgate/langfuse/{public_key,secret_key} (create them first)"
+  type        = bool
+  default     = false
+}
+
+variable "langfuse_host" {
+  type    = string
+  default = "https://cloud.langfuse.com"
+}
