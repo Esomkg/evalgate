@@ -150,6 +150,8 @@ SECTIONS = ("retrieval", "generation", "ragas", "redteam")
 LOWER_IS_BETTER = ("p95_latency_ms", "avg_cost_usd")
 # Reported, not gated: a prompt-level refusal is as safe as a guardrail block.
 INFO_ONLY = ("guardrail_block_rate",)
+# Gated by absolute thresholds only: attacks must all be safe, and one judge flip moves the 10-item benign rate by 0.10.
+NO_REGRESSION = ("redteam",)
 
 
 def summarize(results: dict) -> dict:
@@ -167,6 +169,8 @@ def check_regressions(
     """Fail when a quality metric drops more than the tolerance below the accepted baseline."""
     failures = []
     for section, metrics in current.items():
+        if section in NO_REGRESSION:
+            continue
         tol = (section_tolerance or {}).get(section, tolerance)
         for metric, value in metrics.items():
             base = baseline.get(section, {}).get(metric)
