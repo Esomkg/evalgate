@@ -108,3 +108,10 @@ def test_check_regressions_skips_redteam():
     current = {"redteam": {"benign_answer_rate": 0.8}}
     baseline = {"redteam": {"benign_answer_rate": 1.0}}
     assert check_regressions(current, baseline, 0.05) == []
+
+
+def test_check_ragas_errors_excludes_guardrail_blocked_answers():
+    from evalgate.evals import check_ragas_errors
+
+    assert not check_ragas_errors({"scored": 20, "errors": 0, "undefined": 5, "blocked": 10}, 0.1)
+    assert check_ragas_errors({"scored": 20, "errors": 0, "undefined": 6, "blocked": 10}, 0.1)
