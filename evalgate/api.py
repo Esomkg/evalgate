@@ -39,6 +39,8 @@ class AskResponse(BaseModel):
     cost_usd: float | None
     route: str
     fallback: bool
+    guardrail: str | None = None
+    grounding_score: float | None = None
     trace_id: str | None = None
 
 
@@ -91,9 +93,15 @@ def ask(
             raise
         root.update(
             output=result.answer,
-            metadata={"route": route.name, "fallback": fallback, "model_id": result.model_id},
+            metadata={
+                "route": route.name,
+                "fallback": fallback,
+                "model_id": result.model_id,
+                "guardrail": result.guardrail,
+            },
         )
-        root.update_trace(user_id=x_evalgate_user, tags=[route.name, result.prompt_version])
+        tags = [route.name, result.prompt_version] + (["guardrail-blocked"] if result.guardrail else [])
+        root.update_trace(user_id=x_evalgate_user, tags=tags)
         trace_id = root.trace_id
     metrics.record_answer(result, route.name, fallback, trace_id)
     fields = {k: v for k, v in result.__dict__.items() if k != "contexts"}

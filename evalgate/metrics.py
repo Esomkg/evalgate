@@ -10,6 +10,7 @@ import sys
 import threading
 import time
 
+from evalgate.config import get_settings
 from evalgate.evals import REFUSAL_PATTERN
 from evalgate.rag import Answer
 
@@ -23,6 +24,7 @@ UNITS = {
     "CostUSD": "None",
     "Refused": "Count",
     "Fallback": "Count",
+    "GuardrailBlocked": "Count",
 }
 
 
@@ -66,10 +68,19 @@ def record_answer(answer: Answer, route: str, fallback: bool, trace_id: str | No
         "OutputTokens": answer.output_tokens,
         "Refused": int(bool(REFUSAL_PATTERN.search(answer.answer))),
         "Fallback": int(fallback),
+        "GuardrailBlocked": int(answer.guardrail is not None),
     }
     if answer.cost_usd is not None:
         values["CostUSD"] = answer.cost_usd
-    record = emf(route, values, ModelId=answer.model_id, PromptVersion=answer.prompt_version, TraceId=trace_id)
+    props = {
+        "ModelId": answer.model_id,
+        "PromptVersion": answer.prompt_version,
+        "TraceId": trace_id,
+        "Version": get_settings().version,
+    }
+    if answer.guardrail:
+        props["Guardrail"] = answer.guardrail
+    record = emf(route, values, **props)
     _emit(record)
     return record
 

@@ -87,7 +87,12 @@ jobs:
           aws-region: ${{ vars.AWS_REGION || 'eu-north-1' }}
       - run: pip install -r requirements-ragas.txt
       - id: eval
-        run: python -m evalgate.evals --ragas
+        run: |
+          # Evaluate with the guardrail version Terraform published, the same one the deploy uses.
+          if g=$(aws ssm get-parameter --name /evalgate/guardrail --query Parameter.Value --output text 2>/dev/null); then
+            export EVALGATE_GUARDRAIL_ID=${g%%:*} EVALGATE_GUARDRAIL_VERSION=${g##*:}
+          fi
+          python -m evalgate.evals --ragas --redteam
         env:
           EVALGATE_AWS_REGION: ${{ vars.AWS_REGION || 'eu-north-1' }}
           EVALGATE_LLM_MODEL_ID: ${{ vars.LLM_MODEL_ID || 'eu.amazon.nova-micro-v1:0' }}
@@ -140,7 +145,11 @@ jobs:
       - name: Render task definition
         if: steps.latest.outputs.ok == 'true'
         id: taskdef
-        run: aws ecs describe-task-definition --task-definition evalgate --query taskDefinition > taskdef.json
+        run: |
+          aws ecs describe-task-definition --task-definition evalgate --query taskDefinition > taskdef.json
+          g=$(aws ssm get-parameter --name /evalgate/guardrail --query Parameter.Value --output text)
+          echo "guardrail_id=${g%%:*}" >> "$GITHUB_OUTPUT"
+          echo "guardrail_version=${g##*:}" >> "$GITHUB_OUTPUT"
       - if: steps.latest.outputs.ok == 'true'
         uses: aws-actions/amazon-ecs-render-task-definition@v1
         id: render
@@ -151,6 +160,9 @@ jobs:
           # Deploy exactly the models the eval gate tested.
           environment-variables: |
             EVALGATE_LLM_MODEL_ID=${{ vars.LLM_MODEL_ID || 'eu.amazon.nova-micro-v1:0' }}
+            EVALGATE_GUARDRAIL_ID=${{ steps.taskdef.outputs.guardrail_id }}
+            EVALGATE_GUARDRAIL_VERSION=${{ steps.taskdef.outputs.guardrail_version }}
+            EVALGATE_VERSION=${{ github.sha }}
       - if: steps.latest.outputs.ok == 'true'
         uses: aws-actions/amazon-ecs-deploy-task-definition@v2
         with:

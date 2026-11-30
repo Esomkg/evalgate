@@ -3,7 +3,7 @@ terraform {
   required_providers {
     aws = {
       source  = "hashicorp/aws"
-      version = "~> 5.70"
+      version = "~> 6.0"
     }
   }
   # Bucket name is supplied at init time: terraform init -backend-config=backend.hcl

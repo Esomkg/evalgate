@@ -145,7 +145,7 @@ data "aws_iam_policy_document" "github_deploy" {
   statement {
     sid       = "PassTaskRoles"
     actions   = ["iam:PassRole"]
-    resources = [aws_iam_role.execution.arn, aws_iam_role.task.arn]
+    resources = concat([aws_iam_role.execution.arn, aws_iam_role.task.arn], aws_iam_role.ecs_infra[*].arn)
   }
 }
 
