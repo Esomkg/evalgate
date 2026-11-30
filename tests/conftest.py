@@ -35,6 +35,9 @@ def fake_env(tmp_path, monkeypatch):
     monkeypatch.setenv("EVALGATE_CORPUS_PATH", str(corpus))
     monkeypatch.setenv("EVALGATE_INDEX_DIR", str(tmp_path / "index"))
     monkeypatch.setenv("EVALGATE_TOP_K", "2")
+    monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", "")  # ignore any local .env keys
+    monkeypatch.setenv("LANGFUSE_SECRET_KEY", "")
+    monkeypatch.setenv("EVALGATE_GUARDRAIL_ID", "")
     get_settings.cache_clear()
     yield get_settings()
     get_settings.cache_clear()

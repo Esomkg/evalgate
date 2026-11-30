@@ -7,6 +7,8 @@ import random
 from dataclasses import dataclass
 
 from evalgate.config import Settings
+from evalgate.costs import load_pricing
+from evalgate.guardrails import build_guardrail
 from evalgate.index import VectorIndex
 from evalgate.prompts import Prompt
 from evalgate.providers.llm import build_llm
@@ -50,8 +52,9 @@ class Router:
     @classmethod
     def build(cls, settings: Settings, index: VectorIndex, prompt: Prompt) -> "Router":
         routes = parse_routes(settings)
+        guardrail = build_guardrail(settings, load_pricing(settings.pricing_path))
         pipelines = {
-            r.name: RAGPipeline(index, build_llm(settings, r.provider, r.model_id), prompt, settings.top_k)
+            r.name: RAGPipeline(index, build_llm(settings, r.provider, r.model_id), prompt, settings.top_k, guardrail)
             for r in routes
         }
         return cls(routes, pipelines)

@@ -8,3 +8,6 @@ eu.amazon.nova-lite-v1:0: {input: 0.06, output: 0.24}
 qwen2.5:1.5b: {hourly_usd: 0.10175}
 qwen2.5:3b: {hourly_usd: 0.10175}
 llama3.2:3b: {hourly_usd: 0.10175}
+# Bedrock Guardrails (classic tier), USD per 1,000 text units (1 unit = up to 1,000 characters), eu-north-1
+# from the AWS Price List API. Word filters are free; PII is the paid sensitive-information policy.
+bedrock-guardrail: {content: 0.15, topic: 0.15, grounding: 0.10, pii: 0.10, word: 0.0}

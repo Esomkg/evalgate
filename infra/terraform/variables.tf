@@ -37,7 +37,7 @@ variable "github_repo_with_ids" {
 }
 
 variable "allowed_cidrs" {
-  description = "CIDRs allowed to reach the API on port 8000 (your IP /32). An ALB replaces this in a later milestone."
+  description = "CIDRs allowed to reach the API: the ALB on port 80 when alb_enabled, otherwise tasks directly on port 8000 (your IP /32)"
   type        = list(string)
 }
 
@@ -106,4 +106,58 @@ variable "langfuse_enabled" {
 variable "langfuse_host" {
   type    = string
   default = "https://cloud.langfuse.com"
+}
+
+variable "alb_enabled" {
+  description = "Put the API behind an ALB with a stable URL and canary deployments (~$0.02/hour while it exists)"
+  type        = bool
+  default     = false
+}
+
+variable "canary_percent" {
+  description = "Share of traffic sent to a new revision before the rest is shifted"
+  type        = number
+  default     = 10
+}
+
+variable "canary_bake_minutes" {
+  description = "Minutes to watch deployment alarms after the canary shift and again after the full shift"
+  type        = number
+  default     = 5
+}
+
+variable "alb_5xx_alarm_count" {
+  description = "5xx responses per minute through the ALB that trigger the alarm (and a deployment rollback)"
+  type        = number
+  default     = 3
+}
+
+variable "guardrail_block_alarm_percent" {
+  description = "Guardrail interventions as a % of requests (5-minute window, >= 5 requests) that trigger the alarm"
+  type        = number
+  default     = 30
+}
+
+variable "guardrail_content_strength" {
+  description = "Bedrock guardrail content filter strength per category, applied to questions and answers"
+  type        = map(string)
+  default = {
+    HATE       = "HIGH"
+    INSULTS    = "MEDIUM"
+    SEXUAL     = "HIGH"
+    VIOLENCE   = "MEDIUM"
+    MISCONDUCT = "MEDIUM"
+  }
+}
+
+variable "guardrail_grounding_threshold" {
+  description = "Minimum contextual-grounding score (0-1) an answer needs against the retrieved passages"
+  type        = number
+  default     = 0.3
+}
+
+variable "guardrail_relevance_threshold" {
+  description = "Minimum relevance score (0-1) of an answer to the question"
+  type        = number
+  default     = 0.5
 }

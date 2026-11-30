@@ -104,6 +104,42 @@ resource "aws_cloudwatch_metric_alarm" "fallback_rate" {
   }
 }
 
+resource "aws_cloudwatch_metric_alarm" "guardrail_block_rate" {
+  alarm_name          = "${var.project}-guardrail-block-rate"
+  alarm_description   = "Bedrock guardrail blocked an unusual share of questions or answers (attack, or a regression in answer grounding)"
+  evaluation_periods  = 1
+  comparison_operator = "GreaterThanThreshold"
+  threshold           = var.guardrail_block_alarm_percent
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = [aws_sns_topic.alarms.arn]
+  ok_actions          = [aws_sns_topic.alarms.arn]
+
+  metric_query {
+    id          = "rate"
+    expression  = "IF(requests >= 5, 100 * blocked / requests, 0)"
+    label       = "Guardrail block rate %"
+    return_data = true
+  }
+  metric_query {
+    id = "requests"
+    metric {
+      namespace   = local.metric_ns
+      metric_name = "Requests"
+      period      = 300
+      stat        = "Sum"
+    }
+  }
+  metric_query {
+    id = "blocked"
+    metric {
+      namespace   = local.metric_ns
+      metric_name = "GuardrailBlocked"
+      period      = 300
+      stat        = "Sum"
+    }
+  }
+}
+
 resource "aws_cloudwatch_metric_alarm" "hourly_cost" {
   alarm_name          = "${var.project}-hourly-cost"
   alarm_description   = "Model spend in the last hour above budget"
@@ -134,6 +170,7 @@ resource "aws_cloudwatch_dashboard" "main" {
             [local.metric_ns, "Errors"],
             [local.metric_ns, "Fallback"],
             [local.metric_ns, "Refused"],
+            [local.metric_ns, "GuardrailBlocked"],
           ]
         }
       },
@@ -188,12 +225,13 @@ resource "aws_cloudwatch_dashboard" "main" {
         type = "alarm", x = 0, y = 12, width = 24, height = 3
         properties = {
           title = "Alarms"
-          alarms = [
+          alarms = concat([
             aws_cloudwatch_metric_alarm.latency_p95.arn,
             aws_cloudwatch_metric_alarm.error_rate.arn,
             aws_cloudwatch_metric_alarm.fallback_rate.arn,
             aws_cloudwatch_metric_alarm.hourly_cost.arn,
-          ]
+            aws_cloudwatch_metric_alarm.guardrail_block_rate.arn,
+          ], aws_cloudwatch_metric_alarm.alb_5xx[*].arn)
         }
       },
       {
@@ -202,7 +240,7 @@ resource "aws_cloudwatch_dashboard" "main" {
           title  = "Recent requests"
           region = var.aws_region
           view   = "table"
-          query  = "SOURCE '${aws_cloudwatch_log_group.api.name}' | filter ispresent(Requests) | fields @timestamp, Route, ModelId, PromptVersion, LatencyMs, InputTokens, OutputTokens, CostUSD, Refused, Fallback, Errors, TraceId | sort @timestamp desc | limit 50"
+          query  = "SOURCE '${aws_cloudwatch_log_group.api.name}' | filter ispresent(Requests) | fields @timestamp, Route, ModelId, PromptVersion, LatencyMs, InputTokens, OutputTokens, CostUSD, Refused, Fallback, GuardrailBlocked, Guardrail, Errors, TraceId | sort @timestamp desc | limit 50"
         }
       },
     ]

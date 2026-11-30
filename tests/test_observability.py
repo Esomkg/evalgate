@@ -20,7 +20,17 @@ def test_emf_record_shape():
     assert spec["Namespace"] == "EvalGate"
     assert spec["Dimensions"] == [["Route"], []]
     names = {m["Name"] for m in spec["Metrics"]}
-    assert names == {"Requests", "Errors", "LatencyMs", "InputTokens", "OutputTokens", "CostUSD", "Refused", "Fallback"}
+    assert names == {
+        "Requests",
+        "Errors",
+        "LatencyMs",
+        "InputTokens",
+        "OutputTokens",
+        "CostUSD",
+        "Refused",
+        "Fallback",
+        "GuardrailBlocked",
+    }
     assert all(name in rec for name in names)  # EMF requires each metric value at the top level
     assert rec["Route"] == "bedrock" and rec["TraceId"] == "t1" and rec["Refused"] == 0
 

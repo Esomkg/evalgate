@@ -27,6 +27,11 @@ class Settings(BaseSettings):
     judge_provider: str = "bedrock"
     judge_model_id: str = "eu.amazon.nova-lite-v1:0"
 
+    # Bedrock guardrail (infra/terraform/guardrails.tf); empty id = no guardrail.
+    guardrail_id: str = ""
+    guardrail_version: str = "DRAFT"
+    version: str = "dev"  # deployed image tag, so canary and stable requests can be told apart in logs
+
     prompt_name: str = "answer"
     prompt_version: str = "v2"
     top_k: int = 4
