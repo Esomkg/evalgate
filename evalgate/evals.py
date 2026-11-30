@@ -104,10 +104,11 @@ def generation_metrics(pipeline: RAGPipeline, judge: LLM, items: list[GoldItem],
         else:
             refused = bool(REFUSAL_PATTERN.search(ans.answer))
         cited_ns = {int(n) for n in re.findall(r"\[(\d+)\]", ans.answer)}
-        # The pipeline prices model + guardrail usage; fall back to token pricing for unpriced models.
-        cost = getattr(ans, "cost_usd", None)
+        # The pipeline prices model + guardrail usage; a model left out of this run's price table stays unpriced.
+        price = pricing.get(ans.model_id)
+        cost = getattr(ans, "cost_usd", None) if price else None
         if cost is None:
-            cost = request_cost(pricing.get(ans.model_id), ans.input_tokens, ans.output_tokens, ans.latency_ms)
+            cost = request_cost(price, ans.input_tokens, ans.output_tokens, ans.latency_ms)
         rows.append(
             {
                 "id": item.id,
