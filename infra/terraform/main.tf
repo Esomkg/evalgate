@@ -100,6 +100,8 @@ resource "aws_ecs_task_definition" "api" {
       { name = "EVALGATE_LLM_PROVIDER", value = "bedrock" },
       { name = "EVALGATE_LLM_MODEL_ID", value = var.llm_model_id },
       { name = "EVALGATE_JUDGE_MODEL_ID", value = var.judge_model_id },
+      { name = "EVALGATE_GUARDRAIL_ID", value = aws_bedrock_guardrail.main.guardrail_id },
+      { name = "EVALGATE_GUARDRAIL_VERSION", value = aws_bedrock_guardrail_version.main.version },
       ], local.ab_routes == "" ? [] : [
       { name = "EVALGATE_OLLAMA_URL", value = local.ollama_url },
       { name = "EVALGATE_ROUTES", value = local.ab_routes },
