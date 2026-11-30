@@ -9,6 +9,8 @@ import os
 
 import numpy as np
 
+from evalgate.guardrails import CITATION
+
 METRICS = ("faithfulness", "context_recall", "context_precision")
 
 
@@ -42,13 +44,17 @@ def ragas_metrics(rows: list[dict], judge_model_id: str, region: str, limit: int
                 await asyncio.sleep(min(2**attempt, 30))
 
     async def score(row: dict, sem: asyncio.Semaphore) -> dict:
-        q, ans, ctx, ref = row["question"], row["answer"], row["contexts"], row["reference"]
+        # Ragas splits "[1][2]" markers into unsupported claims, so score the answer text only.
+        q, ans, ctx, ref = row["question"], CITATION.sub("", row["answer"]), row["contexts"], row["reference"]
+        blocked = bool(row.get("guardrail"))
         async with sem:
             return {
                 "id": row["id"],
-                "faithfulness": await safe(
-                    lambda: faithfulness.ascore(user_input=q, response=ans, retrieved_contexts=ctx)
-                ),
+                "blocked": blocked,
+                # A guardrail block replaces the answer with fixed text, so there is no generation to score.
+                "faithfulness": None
+                if blocked
+                else await safe(lambda: faithfulness.ascore(user_input=q, response=ans, retrieved_contexts=ctx)),
                 "context_recall": await safe(
                     lambda: recall.ascore(user_input=q, retrieved_contexts=ctx, reference=ref)
                 ),
@@ -71,7 +77,8 @@ def ragas_metrics(rows: list[dict], judge_model_id: str, region: str, limit: int
         values = [i[m] for i in items if i[m] is not None and not math.isnan(i[m])]
         out[m] = float(np.mean(values)) if values else 0.0
     out["scored"] = len(items)
-    out["errors"] = sum(i[m] is None for i in items for m in METRICS)
+    out["blocked"] = sum(i["blocked"] for i in items)
+    out["errors"] = sum(i[m] is None for i in items for m in METRICS) - out["blocked"]
     out["undefined"] = sum(i[m] is not None and math.isnan(i[m]) for i in items for m in METRICS)
     out["items"] = items
     return out
