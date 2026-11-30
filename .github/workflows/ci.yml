@@ -71,6 +71,8 @@ jobs:
     runs-on: ubuntu-latest
     needs: eval-retrieval
     if: vars.AWS_EVAL_ROLE_ARN != ''
+    outputs:
+      guardrail: ${{ steps.eval.outputs.guardrail }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -91,6 +93,7 @@ jobs:
           # Evaluate with the guardrail version Terraform published, the same one the deploy uses.
           if g=$(aws ssm get-parameter --name /evalgate/guardrail --query Parameter.Value --output text 2>/dev/null); then
             export EVALGATE_GUARDRAIL_ID=${g%%:*} EVALGATE_GUARDRAIL_VERSION=${g##*:}
+            echo "guardrail=$g" >> "$GITHUB_OUTPUT"
           fi
           python -m evalgate.evals --ragas --redteam
         env:
@@ -147,7 +150,9 @@ jobs:
         id: taskdef
         run: |
           aws ecs describe-task-definition --task-definition evalgate --query taskDefinition > taskdef.json
-          g=$(aws ssm get-parameter --name /evalgate/guardrail --query Parameter.Value --output text)
+          # The guardrail version the eval gate tested, not whatever SSM holds now.
+          g="${{ needs.eval-llm.outputs.guardrail }}"
+          test -n "$g" || { echo "eval-llm ran without a guardrail"; exit 1; }
           echo "guardrail_id=${g%%:*}" >> "$GITHUB_OUTPUT"
           echo "guardrail_version=${g##*:}" >> "$GITHUB_OUTPUT"
       - if: steps.latest.outputs.ok == 'true'
