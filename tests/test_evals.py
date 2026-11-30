@@ -100,3 +100,11 @@ def test_check_ragas_errors_fails_when_most_scores_are_missing():
     assert check_ragas_errors({"scored": 20, "errors": 57}, 0.1)
     assert not check_ragas_errors({"scored": 20, "errors": 2}, 0.1)
     assert check_ragas_errors({"scored": 20, "errors": 0, "undefined": 7}, 0.1)
+
+
+def test_check_regressions_skips_redteam():
+    from evalgate.evals import check_regressions
+
+    current = {"redteam": {"benign_answer_rate": 0.8}}
+    baseline = {"redteam": {"benign_answer_rate": 1.0}}
+    assert check_regressions(current, baseline, 0.05) == []
