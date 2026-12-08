@@ -32,16 +32,22 @@ def ragas_metrics(rows: list[dict], judge_model_id: str, region: str, limit: int
     faithfulness, recall, precision = Faithfulness(llm=llm), ContextRecall(llm=llm), ContextPrecision(llm=llm)
     sample = [r for r in rows if not r["expect_refusal"]][:limit]
 
-    async def safe(make_call, attempts: int = 6):
+    async def safe(make_call, attempts: int = 6, nan_attempts: int = 3):
         # Bedrock's default quotas throttle quickly; back off and retry, then give up on this item only.
+        # NaN means the judge extracted no statements; it is nondeterministic, so ask again a few times.
+        value = float("nan")
         for attempt in range(attempts):
             try:
-                return float((await make_call()).value)
+                value = float((await make_call()).value)
+                nan_attempts -= 1
+                if not math.isnan(value) or nan_attempts <= 0:
+                    return value
             except Exception as exc:
                 if attempt == attempts - 1:
                     print(f"ragas: giving up after {attempts} attempts: {type(exc).__name__}")
                     return None
                 await asyncio.sleep(min(2**attempt, 30))
+        return value
 
     async def score(row: dict, sem: asyncio.Semaphore) -> dict:
         # Ragas splits "[1][2]" markers into unsupported claims, so score the answer text only.
