@@ -95,17 +95,19 @@ def aws(monkeypatch):
 
 
 def test_collect_takes_every_thumbs_down_and_a_sample(aws):
-    rows = [_row(f"id{i}") for i in range(200)] + [_row("bad", rating="down"), _row("old", created_at="2000-01-01")]
+    rows = [_row(f"id{i}") for i in range(200)] + [_row("old", created_at="2000-01-01")]
+    rows.insert(0, _row("bad", rating="down", rated_at="2026-01-02T02:00:00+00:00"))
+    rows.append(_row("after-cutoff", rating="down", rated_at="2026-01-02T06:30:00+00:00"))
     rows.append(_row("late", rating="down", created_at="2025-12-01", rated_at="2026-01-02T05:00:00+00:00"))
     rows.append(_row("done", rating="down", created_at="2025-12-01", rated_at="2025-12-02"))
-    rows.append(_row("judged", rating="down", judge={"faithfulness": Decimal("0.9")}))
+    rows.append(_row("judged", rating="down", rated_at="2026-01-02T03:00:00+00:00", judge={"faithfulness": 0.9}))
     rows.append(_row("tomorrow", created_at="2026-01-02T06:00:00+00:00"))
     aws["table"] = FakeTable(rows)
     params = {"until": "2026-01-02T06:00:00Z", "sample_rate": 0.25, "max_items": 500}
     out = online.collect({"input": params})
     assert out["since"] == "2026-01-01T06:00:00+00:00"
     assert out["items"][:3] == ["bad", "late", "judged"]
-    assert not {"old", "done", "tomorrow"} & set(out["items"])
+    assert not {"old", "done", "tomorrow", "after-cutoff"} & set(out["items"])
     assert 20 < len(out["items"]) < 80  # ~25% of 200
     assert out == online.collect({"input": params})  # deterministic
 

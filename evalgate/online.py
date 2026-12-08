@@ -93,8 +93,8 @@ def collect(event: dict) -> dict:
         return since <= (r.get(key) or "") < until
 
     fresh = [r for r in rows if in_window(r, "created_at")]
-    # A thumbs-down counts in the window it was given, even on an older (possibly already judged) answer.
-    down = [r["request_id"] for r in rows if r.get("rating") == "down" and (r in fresh or in_window(r, "rated_at"))]
+    # A thumbs-down counts only in the window it was given (so in exactly one run), whatever the answer's age.
+    down = [r["request_id"] for r in rows if r.get("rating") == "down" and in_window(r, "rated_at")]
     rest = [r["request_id"] for r in fresh if r.get("rating") != "down" and sampled(r["request_id"], rate)]
     return {
         "since": since,
