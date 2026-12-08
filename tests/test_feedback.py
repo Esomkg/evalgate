@@ -174,6 +174,7 @@ def test_promote_moves_only_reviewed_candidates():
         {"id": "fb-2", "question": "Unreviewed?", "reference": "", "source_urls": []},
         {"id": "fb-3", "question": "Stock tips?", "reference": "", "source_urls": [], "expect_refusal": True},
         {"id": "fb-4", "question": "old?", "reference": "dup", "source_urls": ["u"]},
+        {"id": "fb-5", "question": "Old? ", "reference": "", "source_urls": []},
     ]
     added, waiting = promote(candidates, golden)
     assert added == [
@@ -184,9 +185,11 @@ def test_promote_moves_only_reviewed_candidates():
 
 
 def test_merge_candidates_keeps_review_edits():
-    existing = [{"id": "fb-1", "reference": "edited"}]
-    merged = merge_candidates(existing, [{"id": "fb-1", "reference": ""}, {"id": "fb-2"}, {"id": "fb-2"}])
-    assert merged == [{"id": "fb-1", "reference": "edited"}, {"id": "fb-2"}]
+    existing = [{"id": "fb-1", "question": "A?", "reference": "edited"}]
+    new = [{"id": "fb-1", "question": "A?", "reference": ""}, {"id": "fb-2", "question": "B?"}]
+    new += [{"id": "fb-2", "question": "B?"}, {"id": "fb-3", "question": "promoted already?"}]
+    merged = merge_candidates(existing, new, golden=[{"question": "Promoted already?"}])
+    assert merged == [existing[0], {"id": "fb-2", "question": "B?"}]
 
 
 def test_jsonl_round_trips_unicode_line_separators(tmp_path):

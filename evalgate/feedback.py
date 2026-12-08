@@ -123,10 +123,12 @@ def write_jsonl(path: Path, rows: list[dict]) -> None:
     path.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
 
 
-def merge_candidates(existing: list[dict], new: list[dict]) -> list[dict]:
-    """Add new candidates; rows already pulled keep any review edits."""
+def merge_candidates(existing: list[dict], new: list[dict], golden: list[dict] = ()) -> list[dict]:
+    """Add new candidates that aren't already golden questions; rows already pulled keep any review edits."""
     seen = {r["id"] for r in existing}
-    return existing + [r for r in new if r["id"] not in seen and not seen.add(r["id"])]
+    done = {g["question"].strip().lower() for g in golden}
+    fresh = [r for r in new if r["question"].strip().lower() not in done]
+    return existing + [r for r in fresh if r["id"] not in seen and not seen.add(r["id"])]
 
 
 def promote(candidates: list[dict], golden: list[dict]) -> tuple[list[dict], list[dict]]:
@@ -138,13 +140,13 @@ def promote(candidates: list[dict], golden: list[dict]) -> tuple[list[dict], lis
             last[m[1]] = max(last.get(m[1], 0), int(m[2]))
     added, waiting = [], []
     for c in candidates:
+        if c["question"].strip().lower() in questions:
+            continue  # already in the golden set
         refusal = bool(c.get("expect_refusal"))
         reviewed = refusal or (c.get("reference", "").strip() and c.get("source_urls"))
         if not reviewed:
             waiting.append(c)
             continue
-        if c["question"].strip().lower() in questions:
-            continue  # already in the golden set
         prefix = "r" if refusal else "q"
         last[prefix] = last.get(prefix, 0) + 1
         row = {**c, "id": f"{prefix}{last[prefix]:03d}", "reference": "" if refusal else c["reference"].strip()}
@@ -185,7 +187,8 @@ def main() -> None:
         if not args.bucket:
             parser.error("set --bucket or EVALGATE_FEEDBACK_BUCKET")
         existing = read_jsonl(args.out)
-        merged = merge_candidates(existing, pull(args.bucket, date.today() - timedelta(days=args.days), s.aws_region))
+        new = pull(args.bucket, date.today() - timedelta(days=args.days), s.aws_region)
+        merged = merge_candidates(existing, new, read_jsonl(GOLDEN))
         write_jsonl(args.out, merged)
         print(f"{len(merged) - len(existing)} new candidates, {len(merged)} in {args.out}")
         print("Review each: write `reference` and `source_urls` (or set expect_refusal), then run promote.")
