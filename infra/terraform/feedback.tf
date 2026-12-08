@@ -286,7 +286,8 @@ resource "aws_scheduler_schedule" "online_eval" {
   target {
     arn      = aws_sfn_state_machine.online_eval.arn
     role_arn = aws_iam_role.online_eval_scheduler.arn
-    input    = jsonencode({ until = "<aws.scheduler.scheduled-time>" })
+    # A literal string: jsonencode would escape <> and the scheduler would not substitute the placeholder.
+    input = "{\"until\": \"<aws.scheduler.scheduled-time>\"}"
   }
 }
 
