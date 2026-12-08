@@ -231,6 +231,7 @@ resource "aws_cloudwatch_dashboard" "main" {
             aws_cloudwatch_metric_alarm.fallback_rate.arn,
             aws_cloudwatch_metric_alarm.hourly_cost.arn,
             aws_cloudwatch_metric_alarm.guardrail_block_rate.arn,
+            aws_cloudwatch_metric_alarm.online_faithfulness.arn,
           ], aws_cloudwatch_metric_alarm.alb_5xx[*].arn)
         }
       },
@@ -240,7 +241,36 @@ resource "aws_cloudwatch_dashboard" "main" {
           title  = "Recent requests"
           region = var.aws_region
           view   = "table"
-          query  = "SOURCE '${aws_cloudwatch_log_group.api.name}' | filter ispresent(Requests) | fields @timestamp, Route, ModelId, PromptVersion, LatencyMs, InputTokens, OutputTokens, CostUSD, Refused, Fallback, GuardrailBlocked, Guardrail, Errors, TraceId | sort @timestamp desc | limit 50"
+          query  = "SOURCE '${aws_cloudwatch_log_group.api.name}' | filter ispresent(Requests) | fields @timestamp, Route, ModelId, PromptVersion, LatencyMs, InputTokens, OutputTokens, CostUSD, Refused, Fallback, GuardrailBlocked, Guardrail, Errors, TraceId, RequestId | sort @timestamp desc | limit 50"
+        }
+      },
+      {
+        type = "metric", x = 0, y = 21, width = 12, height = 6
+        properties = {
+          title  = "User feedback (per day)"
+          region = var.aws_region
+          stat   = "Sum"
+          period = 86400
+          metrics = [
+            [local.metric_ns, "ThumbsUp"],
+            [local.metric_ns, "ThumbsDown"],
+          ]
+        }
+      },
+      {
+        type = "metric", x = 12, y = 21, width = 12, height = 6
+        properties = {
+          title  = "Online eval (daily job)"
+          region = var.aws_region
+          stat   = "Average"
+          period = 86400
+          metrics = [
+            [local.metric_ns, "OnlineFaithfulness"],
+            [local.metric_ns, "OnlineRelevance"],
+            [local.metric_ns, "OnlinePoorAnswers", { stat = "Sum", yAxis = "right" }],
+            [local.metric_ns, "OnlineJudged", { stat = "Sum", yAxis = "right" }],
+          ]
+          annotations = { horizontal = [{ label = "alarm", value = var.online_faithfulness_alarm }] }
         }
       },
     ]

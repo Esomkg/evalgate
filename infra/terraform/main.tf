@@ -102,6 +102,8 @@ resource "aws_ecs_task_definition" "api" {
       { name = "EVALGATE_JUDGE_MODEL_ID", value = var.judge_model_id },
       { name = "EVALGATE_GUARDRAIL_ID", value = aws_bedrock_guardrail.main.guardrail_id },
       { name = "EVALGATE_GUARDRAIL_VERSION", value = aws_bedrock_guardrail_version.main.version },
+      { name = "EVALGATE_FEEDBACK_TABLE", value = aws_dynamodb_table.interactions.name },
+      { name = "EVALGATE_FEEDBACK_TTL_DAYS", value = tostring(var.feedback_ttl_days) },
       ], local.ab_routes == "" ? [] : [
       { name = "EVALGATE_OLLAMA_URL", value = local.ollama_url },
       { name = "EVALGATE_ROUTES", value = local.ab_routes },

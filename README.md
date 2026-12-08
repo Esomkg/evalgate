@@ -2,7 +2,7 @@
 
 **An evaluation-gated LLMOps platform on AWS.** A RAG assistant answers questions about renting privately in England using GOV.UK guidance — but the point of the project is the operational system around it: **no prompt, model or retriever change ships unless it passes an automated evaluation suite.**
 
-> Milestones 1–4 of 6: RAG on Amazon Bedrock, FastAPI gateway, prompt registry, ECS Fargate deployment with Terraform, a CI eval gate with a 110-question golden set, LLM-as-judge + Ragas metrics and baseline regression checks, a self-hosted vs Bedrock quality/cost A/B with weighted routing, and CloudWatch metrics, dashboard and alarms with optional Langfuse tracing.
+> All 6 milestones: RAG on Amazon Bedrock, FastAPI gateway, prompt registry, ECS Fargate deployment with Terraform, a CI eval gate with a 110-question golden set, LLM-as-judge + Ragas metrics and baseline regression checks, a self-hosted vs Bedrock quality/cost A/B with weighted routing, CloudWatch metrics, dashboard and alarms with optional Langfuse tracing, Bedrock Guardrails with a red-team gate, ALB canary deployments with alarm rollback, and a feedback loop (user ratings, a daily online LLM judge on Step Functions, and golden-set candidates from poor live answers).
 
 ## Architecture (milestone 1)
 
@@ -39,6 +39,9 @@ uvicorn evalgate.api:app --reload # http://localhost:8000/docs
 
 curl -s localhost:8000/ask -H 'content-type: application/json' \
   -d '{"question":"How much notice must my landlord give before a rent increase?"}' | jq
+
+curl -s localhost:8000/feedback -H 'content-type: application/json' \
+  -d '{"request_id":"<request_id from /ask>","rating":"down","comment":"missed the form 4A"}'
 ```
 
 No AWS yet? Use Ollama: `EVALGATE_LLM_PROVIDER=ollama EVALGATE_LLM_MODEL_ID=llama3.2:3b`.
@@ -97,6 +100,7 @@ On a 2-vCPU CPU instance, self-hosting is about 24× the cost of Nova Micro per 
 | `evalgate-error-rate` | more than 5% of requests fail in 5 min (at least 5 requests) |
 | `evalgate-fallback-rate` | more than 10% of requests fall back from an A/B candidate |
 | `evalgate-hourly-cost` | model spend goes over `hourly_cost_alarm_usd` ($0.50) in an hour |
+| `evalgate-online-faithfulness` | the daily online judge's average faithfulness on live answers is below 0.7 (see Feedback loop) |
 
 Alarms notify the `evalgate-alarms` SNS topic. Set `alarm_email` to subscribe an email address, then confirm it from the AWS email. Missing data never alarms, so a service scaled to 0 stays quiet.
 
@@ -144,6 +148,31 @@ terraform apply -var alb_enabled=true -var desired_count=1   # demo
 terraform apply                                              # back to no ALB, 0 tasks
 ```
 
+## Feedback loop: online evaluation and golden-set refresh
+
+The offline gate only knows the 110 questions in the golden set. The feedback loop finds the questions real users ask that it misses:
+
+```
+/ask ──► DynamoDB evalgate-interactions (question, answer, passages, model, prompt version; 90-day TTL)
+POST /feedback {request_id, rating: up|down, comment} ──► same item + ThumbsUp/ThumbsDown metric + Langfuse score
+
+EventBridge Scheduler (daily 06:00 UTC) ──► Step Functions evalgate-online-eval
+   Collect    every thumbs-down + a 20% sample of the rest from the 24 h before the scheduled time (max 50)
+   Judge      Map, 2 at a time: Nova Lite scores faithfulness to the passages and relevance (no reference needed)
+   Summarize  OnlineFaithfulness / OnlineRelevance / OnlinePoorAnswers metrics + alarm,
+              poor answers (thumbs-down, or a score < 0.7) ──► s3://evalgate-feedback-<account>/candidates/<day>/<run>.jsonl
+
+python -m evalgate.feedback pull      # candidates ──► evals/candidates.jsonl (gitignored)
+# review: write `reference` and `source_urls` from GOV.UK, or set "expect_refusal": true
+python -m evalgate.feedback promote   # reviewed rows ──► evals/golden.jsonl with the next q/r id ──► PR ──► eval gate
+```
+
+- **Human in the loop:** a candidate only enters the golden set after someone writes its reference answer and source pages, so the gate never learns from the model's own output. Check each question for personal details before promoting it; candidates stay out of git until then.
+- **Lambda:** `evalgate/online.py` uses only the standard library and boto3, so Terraform zips two files. There are no layers or build step.
+- **Guardrail-blocked answers** are not judged, because there is no generation to score. With a thumbs-down they still become candidates.
+- **Run it now:** `aws stepfunctions start-execution --state-machine-arn <online_eval_state_machine_arn output> --input '{"lookback_hours": 2, "sample_rate": 1}'`. Inputs override `lookback_hours`, `sample_rate`, `max_items` and `poor_threshold`.
+- **Cost:** DynamoDB on demand, Lambda, Step Functions and Scheduler are all within free-tier volumes here. A judge call costs about $0.0001. `online_eval_max_items` caps the spend per run, and `online_eval_enabled = false` pauses the schedule.
+
 ## Deploy to AWS
 
 ```bash
@@ -177,7 +206,7 @@ The first image must exist before the ECS service can start: either merge to `ma
 3. ✅ Observability: Langfuse tracing, cost/latency dashboards, CloudWatch alarms
 4. ✅ Multi-model routing: self-hosted (Ollama on EC2) vs Bedrock, quality-vs-cost A/B, weighted routing with fallback
 5. ✅ Safety & progressive delivery: Bedrock Guardrails, red-team tests, ALB canary + auto-rollback
-6. Feedback loop: online LLM-as-judge, user feedback, Step Functions dataset refresh
+6. ✅ Feedback loop: user feedback, online LLM-as-judge on Step Functions, golden-set candidates from poor live answers
 
 ## Data licence
 

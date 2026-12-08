@@ -25,6 +25,8 @@ UNITS = {
     "Refused": "Count",
     "Fallback": "Count",
     "GuardrailBlocked": "Count",
+    "ThumbsUp": "Count",
+    "ThumbsDown": "Count",
 }
 
 
@@ -59,7 +61,9 @@ def emf(route: str, values: dict[str, float], **properties) -> dict:
     }
 
 
-def record_answer(answer: Answer, route: str, fallback: bool, trace_id: str | None = None) -> dict:
+def record_answer(
+    answer: Answer, route: str, fallback: bool, trace_id: str | None = None, request_id: str | None = None
+) -> dict:
     values = {
         "Requests": 1,
         "Errors": 0,
@@ -76,11 +80,18 @@ def record_answer(answer: Answer, route: str, fallback: bool, trace_id: str | No
         "ModelId": answer.model_id,
         "PromptVersion": answer.prompt_version,
         "TraceId": trace_id,
+        "RequestId": request_id,
         "Version": get_settings().version,
     }
     if answer.guardrail:
         props["Guardrail"] = answer.guardrail
     record = emf(route, values, **props)
+    _emit(record)
+    return record
+
+
+def record_feedback(route: str, rating: str, request_id: str) -> dict:
+    record = emf(route, {"ThumbsUp": int(rating == "up"), "ThumbsDown": int(rating == "down")}, RequestId=request_id)
     _emit(record)
     return record
 

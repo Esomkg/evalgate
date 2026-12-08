@@ -1,12 +1,14 @@
 import logging
+import uuid
 from contextlib import asynccontextmanager
-from typing import Annotated
+from typing import Annotated, Literal
 
-from fastapi import FastAPI, Header, Request
+from fastapi import FastAPI, Header, HTTPException, Request
 from pydantic import BaseModel, StringConstraints
 
 from evalgate import __version__, metrics, tracing
 from evalgate.config import get_settings
+from evalgate.feedback import InteractionStore, build_store, interaction
 from evalgate.index import VectorIndex
 from evalgate.prompts import load_prompt
 from evalgate.providers.embeddings import build_embedder
@@ -42,6 +44,13 @@ class AskResponse(BaseModel):
     guardrail: str | None = None
     grounding_score: float | None = None
     trace_id: str | None = None
+    request_id: str
+
+
+class FeedbackRequest(BaseModel):
+    request_id: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=64)]
+    rating: Literal["up", "down"]
+    comment: Annotated[str, StringConstraints(strip_whitespace=True, max_length=1000)] = ""
 
 
 def build_router() -> Router:
@@ -54,6 +63,7 @@ def build_router() -> Router:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     app.state.router = build_router()
+    app.state.store = build_store(get_settings())
     p = app.state.router.pipelines[app.state.router.primary.name]
     log.info("pipeline ready: %d chunks, routes=%s", len(p.index.chunks), [r.name for r in app.state.router.routes])
     yield
@@ -85,6 +95,7 @@ def ask(
     x_evalgate_user: Annotated[str | None, Header(description="sticky A/B assignment key")] = None,
 ) -> AskResponse:
     router: Router = request.app.state.router
+    request_id = uuid.uuid4().hex
     with tracing.observe("ask", input=body.question) as root:
         try:
             result, route, fallback = router.answer(body.question, x_evalgate_user)
@@ -98,11 +109,30 @@ def ask(
                 "fallback": fallback,
                 "model_id": result.model_id,
                 "guardrail": result.guardrail,
+                "request_id": request_id,
             },
         )
         tags = [route.name, result.prompt_version] + (["guardrail-blocked"] if result.guardrail else [])
         root.update_trace(user_id=x_evalgate_user, tags=tags)
         trace_id = root.trace_id
-    metrics.record_answer(result, route.name, fallback, trace_id)
+    metrics.record_answer(result, route.name, fallback, trace_id, request_id)
+    store: InteractionStore = request.app.state.store
+    try:
+        store.put(interaction(request_id, body.question, result, route.name, fallback, trace_id))
+    except Exception:
+        # Feedback storage is best effort: never fail an answer because it could not be saved.
+        log.exception("could not store interaction %s", request_id)
     fields = {k: v for k, v in result.__dict__.items() if k != "contexts"}
-    return AskResponse(**fields, route=route.name, fallback=fallback, trace_id=trace_id)
+    return AskResponse(**fields, route=route.name, fallback=fallback, trace_id=trace_id, request_id=request_id)
+
+
+@app.post("/feedback")
+def feedback(body: FeedbackRequest, request: Request) -> dict:
+    """Thumbs up/down on an earlier /ask answer, by its request_id."""
+    store: InteractionStore = request.app.state.store
+    record = store.rate(body.request_id, body.rating, body.comment)
+    if record is None:
+        raise HTTPException(status_code=404, detail="unknown request_id")
+    metrics.record_feedback(record.get("route") or "unknown", body.rating, body.request_id)
+    tracing.score(record.get("trace_id"), "user-feedback", 1.0 if body.rating == "up" else 0.0, body.comment)
+    return {"status": "recorded", "request_id": body.request_id, "rating": body.rating}
