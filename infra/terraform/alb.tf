@@ -106,7 +106,8 @@ resource "aws_lb_listener_rule" "production" {
   }
 }
 
-# Role ECS assumes to modify the listener rule during canary traffic shifts.
+# Role ECS assumes to modify the listener rule during canary traffic shifts. Kept when alb_enabled = false:
+# deployments started under the canary strategy still need it to finish, and IAM roles are free.
 data "aws_iam_policy_document" "ecs_infra_assume" {
   statement {
     actions = ["sts:AssumeRole"]
@@ -118,15 +119,23 @@ data "aws_iam_policy_document" "ecs_infra_assume" {
 }
 
 resource "aws_iam_role" "ecs_infra" {
-  count              = local.alb_count
   name               = "${var.project}-ecs-infra"
   assume_role_policy = data.aws_iam_policy_document.ecs_infra_assume.json
 }
 
 resource "aws_iam_role_policy_attachment" "ecs_infra" {
-  count      = local.alb_count
-  role       = aws_iam_role.ecs_infra[0].name
+  role       = aws_iam_role.ecs_infra.name
   policy_arn = "arn:aws:iam::aws:policy/AmazonECSInfrastructureRolePolicyForLoadBalancers"
+}
+
+moved {
+  from = aws_iam_role.ecs_infra[0]
+  to   = aws_iam_role.ecs_infra
+}
+
+moved {
+  from = aws_iam_role_policy_attachment.ecs_infra[0]
+  to   = aws_iam_role_policy_attachment.ecs_infra
 }
 
 resource "aws_cloudwatch_metric_alarm" "alb_5xx" {
