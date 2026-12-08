@@ -145,7 +145,7 @@ resource "aws_ecs_service" "api" {
       advanced_configuration {
         alternate_target_group_arn = aws_lb_target_group.api["green"].arn
         production_listener_rule   = aws_lb_listener_rule.production[0].arn
-        role_arn                   = aws_iam_role.ecs_infra[0].arn
+        role_arn                   = aws_iam_role.ecs_infra.arn
       }
     }
   }
