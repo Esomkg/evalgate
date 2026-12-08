@@ -76,7 +76,7 @@ class FakeAWS:
 def _row(rid, **kw):
     return {
         "request_id": rid,
-        "created_at": "2999-01-01T00:00:00+00:00",
+        "created_at": "2026-01-02T01:00:00+00:00",
         "question": f"question {rid}?",
         "answer": "Your landlord must protect your deposit [1].",
         "contexts": ["Deposits must be protected within 30 days."],
@@ -97,12 +97,15 @@ def aws(monkeypatch):
 def test_collect_takes_every_thumbs_down_and_a_sample(aws):
     rows = [_row(f"id{i}") for i in range(200)] + [_row("bad", rating="down"), _row("old", created_at="2000-01-01")]
     rows.append(_row("done", rating="down", judged_at="2999-01-01"))
+    rows.append(_row("tomorrow", created_at="2026-01-02T06:00:00+00:00"))
     aws["table"] = FakeTable(rows)
-    out = online.collect({"input": {"sample_rate": 0.25, "max_items": 500}})
+    params = {"until": "2026-01-02T06:00:00Z", "sample_rate": 0.25, "max_items": 500}
+    out = online.collect({"input": params})
+    assert out["since"] == "2026-01-01T06:00:00+00:00"
     assert out["items"][0] == "bad"
-    assert "old" not in out["items"] and "done" not in out["items"]
+    assert not {"old", "done", "tomorrow"} & set(out["items"])
     assert 20 < len(out["items"]) < 80  # ~25% of 200
-    assert out == online.collect({"input": {"sample_rate": 0.25, "max_items": 500}})  # deterministic
+    assert out == online.collect({"input": params})  # deterministic
 
 
 def test_judge_scores_and_records_verdict(aws):

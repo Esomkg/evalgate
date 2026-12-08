@@ -175,7 +175,7 @@ variable "online_eval_enabled" {
 }
 
 variable "online_eval_schedule" {
-  description = "EventBridge Scheduler expression (Europe/London) for the online-eval job"
+  description = "EventBridge Scheduler expression (UTC) for the online-eval job; keep it daily to match the 24 h lookback"
   type        = string
   default     = "cron(0 6 * * ? *)"
 }

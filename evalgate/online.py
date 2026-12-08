@@ -64,11 +64,18 @@ def is_poor(result: dict, threshold: float) -> bool:
     return any(result.get(m) is not None and result[m] < threshold for m in ("faithfulness", "relevance"))
 
 
+def _iso(dt: datetime) -> str:
+    return dt.astimezone(timezone.utc).isoformat(timespec="seconds")
+
+
 def collect(event: dict) -> dict:
     hours = float(_setting(event, "lookback_hours", "24"))
     rate = float(_setting(event, "sample_rate", "0.2"))
     limit = int(_setting(event, "max_items", "50"))
-    since = (datetime.now(timezone.utc) - timedelta(hours=hours)).isoformat(timespec="seconds")
+    # The scheduler passes its scheduled time (a fixed UTC hour), so consecutive runs cover back-to-back windows.
+    raw = _setting(event, "until", "")
+    end = datetime.fromisoformat(raw.replace("Z", "+00:00")) if raw else datetime.now(timezone.utc)
+    since, until = _iso(end - timedelta(hours=hours)), _iso(end)
     # A scan is fine at demo volume: items expire after feedback_ttl_days, so the table stays small.
     rows, kwargs = (
         [],
@@ -83,11 +90,12 @@ def collect(event: dict) -> dict:
         if "LastEvaluatedKey" not in page:
             break
         kwargs["ExclusiveStartKey"] = page["LastEvaluatedKey"]
-    fresh = [r for r in rows if r.get("created_at", "") >= since and not r.get("judged_at")]
+    fresh = [r for r in rows if since <= r.get("created_at", "") < until and not r.get("judged_at")]
     down = [r["request_id"] for r in fresh if r.get("rating") == "down"]
     rest = [r["request_id"] for r in fresh if r.get("rating") != "down" and sampled(r["request_id"], rate)]
     return {
         "since": since,
+        "until": until,
         "seen": len(fresh),
         "thumbs_down": len(down),
         "items": (down + rest)[:limit],

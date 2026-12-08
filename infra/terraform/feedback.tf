@@ -191,7 +191,7 @@ resource "aws_iam_role_policy" "online_eval_sfn" {
   policy = data.aws_iam_policy_document.online_eval_sfn.json
 }
 
-# Input (all optional): {"lookback_hours": 24, "sample_rate": 0.2, "max_items": 50, "poor_threshold": 0.7}
+# Input (all optional): {"until": "<ISO time, default now>", "lookback_hours": 24, "sample_rate": 0.2, "max_items": 50, "poor_threshold": 0.7}
 resource "aws_sfn_state_machine" "online_eval" {
   name     = "${var.project}-online-eval"
   role_arn = aws_iam_role.online_eval_sfn.arn
@@ -276,7 +276,7 @@ resource "aws_iam_role_policy" "online_eval_scheduler" {
 resource "aws_scheduler_schedule" "online_eval" {
   name                         = "${var.project}-online-eval"
   schedule_expression          = var.online_eval_schedule
-  schedule_expression_timezone = "Europe/London"
+  schedule_expression_timezone = "UTC" # no DST: runs stay exactly lookback_hours apart
   state                        = var.online_eval_enabled ? "ENABLED" : "DISABLED"
 
   flexible_time_window {
@@ -286,7 +286,7 @@ resource "aws_scheduler_schedule" "online_eval" {
   target {
     arn      = aws_sfn_state_machine.online_eval.arn
     role_arn = aws_iam_role.online_eval_scheduler.arn
-    input    = jsonencode({})
+    input    = jsonencode({ until = "<aws.scheduler.scheduled-time>" })
   }
 }
 

@@ -156,8 +156,8 @@ The offline gate only knows the 110 questions in the golden set. The feedback lo
 /ask ──► DynamoDB evalgate-interactions (question, answer, passages, model, prompt version; 90-day TTL)
 POST /feedback {request_id, rating: up|down, comment} ──► same item + ThumbsUp/ThumbsDown metric + Langfuse score
 
-EventBridge Scheduler (daily 06:00 London) ──► Step Functions evalgate-online-eval
-   Collect    every thumbs-down + a 20% sample of the rest from the last 24 h (max 50)
+EventBridge Scheduler (daily 06:00 UTC) ──► Step Functions evalgate-online-eval
+   Collect    every thumbs-down + a 20% sample of the rest from the 24 h before the scheduled time (max 50)
    Judge      Map, 2 at a time: Nova Lite scores faithfulness to the passages and relevance (no reference needed)
    Summarize  OnlineFaithfulness / OnlineRelevance / OnlinePoorAnswers metrics + alarm,
               poor answers (thumbs-down, or a score < 0.7) ──► s3://evalgate-feedback-<account>/candidates/<day>/<run>.jsonl
