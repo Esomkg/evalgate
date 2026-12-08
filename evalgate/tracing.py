@@ -55,6 +55,16 @@ def observe(name: str, as_type: str = "span", **fields: Any) -> Iterator[Any]:
         yield obs
 
 
+def score(trace_id: str | None, name: str, value: float, comment: str = "") -> None:
+    c = client()
+    if c is None or not trace_id:
+        return
+    try:
+        c.create_score(trace_id=trace_id, name=name, value=value, data_type="BOOLEAN", comment=comment or None)
+    except Exception:
+        log.exception("could not send Langfuse score")
+
+
 def shutdown() -> None:
     if _client is not None:
         _client.shutdown()

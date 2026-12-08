@@ -32,6 +32,11 @@ class Settings(BaseSettings):
     guardrail_version: str = "DRAFT"
     version: str = "dev"  # deployed image tag, so canary and stable requests can be told apart in logs
 
+    # Feedback loop (infra/terraform/feedback.tf); empty table = keep interactions in memory (local dev).
+    feedback_table: str = ""
+    feedback_ttl_days: int = 90
+    feedback_bucket: str = ""  # where the online-eval job writes golden-set candidates
+
     prompt_name: str = "answer"
     prompt_version: str = "v2"
     top_k: int = 4

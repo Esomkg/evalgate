@@ -11,3 +11,5 @@ infra/terraform/*.tfstate*
 infra/terraform/terraform.tfvars
 infra/terraform/backend.hcl
 infra/terraform/tfplan
+evals/candidates.jsonl
+infra/terraform/.build/

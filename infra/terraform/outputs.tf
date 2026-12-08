@@ -32,3 +32,17 @@ output "ollama_public_url" {
 output "dashboard_url" {
   value = "https://${var.aws_region}.console.aws.amazon.com/cloudwatch/home?region=${var.aws_region}#dashboards/dashboard/${aws_cloudwatch_dashboard.main.dashboard_name}"
 }
+
+output "feedback_table" {
+  description = "DynamoDB table of stored /ask interactions and feedback (EVALGATE_FEEDBACK_TABLE)"
+  value       = aws_dynamodb_table.interactions.name
+}
+
+output "feedback_bucket" {
+  description = "S3 bucket with golden-set candidates (EVALGATE_FEEDBACK_BUCKET for `python -m evalgate.feedback pull`)"
+  value       = aws_s3_bucket.feedback.id
+}
+
+output "online_eval_state_machine_arn" {
+  value = aws_sfn_state_machine.online_eval.arn
+}

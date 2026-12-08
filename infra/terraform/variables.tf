@@ -161,3 +161,45 @@ variable "guardrail_relevance_threshold" {
   type        = number
   default     = 0.5
 }
+
+variable "feedback_ttl_days" {
+  description = "Days stored interactions (questions, answers, feedback) and golden-set candidates are kept"
+  type        = number
+  default     = 90
+}
+
+variable "online_eval_enabled" {
+  description = "Run the online-eval Step Functions job on online_eval_schedule"
+  type        = bool
+  default     = true
+}
+
+variable "online_eval_schedule" {
+  description = "EventBridge Scheduler expression (Europe/London) for the online-eval job"
+  type        = string
+  default     = "cron(0 6 * * ? *)"
+}
+
+variable "online_eval_sample_rate" {
+  description = "Share of answers without a thumbs-down that the online judge scores (every thumbs-down is scored)"
+  type        = number
+  default     = 0.2
+}
+
+variable "online_eval_max_items" {
+  description = "Maximum answers judged per run (caps judge cost)"
+  type        = number
+  default     = 50
+}
+
+variable "online_eval_poor_threshold" {
+  description = "Answers with judge faithfulness or relevance below this become golden-set candidates"
+  type        = number
+  default     = 0.7
+}
+
+variable "online_faithfulness_alarm" {
+  description = "Alarm when the daily average online faithfulness is below this"
+  type        = number
+  default     = 0.7
+}
