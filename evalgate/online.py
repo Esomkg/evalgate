@@ -77,21 +77,24 @@ def collect(event: dict) -> dict:
     end = datetime.fromisoformat(raw.replace("Z", "+00:00")) if raw else datetime.now(timezone.utc)
     since, until = _iso(end - timedelta(hours=hours)), _iso(end)
     # A scan is fine at demo volume: items expire after feedback_ttl_days, so the table stays small.
-    rows, kwargs = (
-        [],
-        {
-            "ProjectionExpression": "#id, #at, #r, #j",
-            "ExpressionAttributeNames": {"#id": "request_id", "#at": "created_at", "#r": "rating", "#j": "judged_at"},
-        },
-    )
+    rows: list[dict] = []
+    kwargs = {
+        "ProjectionExpression": "#id, #at, #r, #rt",
+        "ExpressionAttributeNames": {"#id": "request_id", "#at": "created_at", "#r": "rating", "#rt": "rated_at"},
+    }
     while True:
         page = table().scan(**kwargs)
         rows += page.get("Items", [])
         if "LastEvaluatedKey" not in page:
             break
         kwargs["ExclusiveStartKey"] = page["LastEvaluatedKey"]
-    fresh = [r for r in rows if since <= r.get("created_at", "") < until and not r.get("judged_at")]
-    down = [r["request_id"] for r in fresh if r.get("rating") == "down"]
+
+    def in_window(r: dict, key: str) -> bool:
+        return since <= (r.get(key) or "") < until
+
+    fresh = [r for r in rows if in_window(r, "created_at")]
+    # A thumbs-down counts in the window it was given, even on an older (possibly already judged) answer.
+    down = [r["request_id"] for r in rows if r.get("rating") == "down" and (r in fresh or in_window(r, "rated_at"))]
     rest = [r["request_id"] for r in fresh if r.get("rating") != "down" and sampled(r["request_id"], rate)]
     return {
         "since": since,
@@ -123,6 +126,9 @@ def judge(event: dict) -> dict:
     if not item:
         return {"request_id": rid, "missing": True}
     out = {"request_id": rid, "rating": item.get("rating"), "faithfulness": None, "relevance": None}
+    if item.get("judge"):
+        # Judged by an earlier run (a rerun of a failed window, or a later thumbs-down): reuse the verdict.
+        return {**out, **{m: float(v) for m, v in item["judge"].items() if m in ("faithfulness", "relevance")}}
     if item.get("guardrail"):
         # The guardrail replaced the answer with fixed text, so there is no generation to score.
         verdict = {"blocked": item["guardrail"]}
