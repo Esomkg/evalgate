@@ -115,7 +115,8 @@ def interaction(
 
 
 def read_jsonl(path: Path) -> list[dict]:
-    return [json.loads(line) for line in path.read_text().splitlines() if line.strip()] if path.exists() else []
+    # split("\n"), not splitlines(): JSON strings may hold U+2028 and other characters splitlines() breaks on.
+    return [json.loads(line) for line in path.read_text().split("\n") if line.strip()] if path.exists() else []
 
 
 def write_jsonl(path: Path, rows: list[dict]) -> None:
@@ -163,7 +164,7 @@ def pull(bucket: str, since: date, region: str) -> list[dict]:
             day = obj["Key"].split("/")[1]
             if day >= since.isoformat():
                 body = s3.get_object(Bucket=bucket, Key=obj["Key"])["Body"].read().decode()
-                rows += [json.loads(line) for line in body.splitlines() if line.strip()]
+                rows += [json.loads(line) for line in body.split("\n") if line.strip()]
     return rows
 
 

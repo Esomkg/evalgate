@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 
 from evalgate import online
 from evalgate.api import app
-from evalgate.feedback import merge_candidates, promote
+from evalgate.feedback import merge_candidates, promote, read_jsonl, write_jsonl
 
 
 def test_ask_returns_request_id_and_feedback_is_recorded(fake_env, capsys):
@@ -187,3 +187,9 @@ def test_merge_candidates_keeps_review_edits():
     existing = [{"id": "fb-1", "reference": "edited"}]
     merged = merge_candidates(existing, [{"id": "fb-1", "reference": ""}, {"id": "fb-2"}, {"id": "fb-2"}])
     assert merged == [{"id": "fb-1", "reference": "edited"}, {"id": "fb-2"}]
+
+
+def test_jsonl_round_trips_unicode_line_separators(tmp_path):
+    rows = [{"id": "fb-1", "question": "Pasted\u2028question\u0085?"}, {"id": "fb-2"}]
+    write_jsonl(tmp_path / "c.jsonl", rows)
+    assert read_jsonl(tmp_path / "c.jsonl") == rows
